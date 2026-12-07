@@ -1178,6 +1178,13 @@ function bindRecibos() {
         notas: qs('#re-notas').value || null,
       };
       if (editingId) await updateReciboGeneral(editingId, payload); else await createReciboGeneral(payload);
+      // El suministro es fijo por medidor general: si la cuenta aún no lo tiene, queda guardado en ella.
+      if (payload.cuenta_servicio_id && payload.nro_suministro) {
+        try {
+          const cta = (await listCuentasServicio({ propiedadId, tipoServicioId: payload.tipo_servicio_id })).find((x) => x.id === payload.cuenta_servicio_id);
+          if (cta && !cta.nro_suministro) await updateCuentaServicio(cta.id, { nro_suministro: payload.nro_suministro });
+        } catch (e) { console.error(e); }
+      }
       showToast('Recibo general guardado.', 'success');
       closeModal('modal-recibo');
       await renderRecibos();
@@ -1276,7 +1283,7 @@ async function actualizarContextoRecibo() {
     const misma = mismaTodos;
     const prev = misma.find((r) => r.periodo === periodoAnterior(periodo));
     // N° de suministro: fijo por cuenta (se toma de la cuenta; si no lo tiene, del último recibo o del nro_cliente).
-    if (!editingId && !qs('#re-suministro').value) {
+    if (!qs('#re-suministro').value) {
       let sug = '';
       if (cuentaId) { try { const c = (await listCuentasServicio({ propiedadId, tipoServicioId: tipoId })).find((x) => x.id === cuentaId); sug = c?.nro_suministro || ''; } catch { /* sin sugerencia */ } }
       if (!sug) sug = prev?.nro_suministro || misma.find((r) => r.nro_suministro)?.nro_suministro || '';
