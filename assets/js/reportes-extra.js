@@ -130,6 +130,98 @@ async function cargarDatos(forzar = false) {
   try { return await cargandoDatos; } finally { cargandoDatos = null; }
 }
 
+/* ============================ ALQUILERES VIGENTES ============================ */
+// Mismo formato del reporte "Control y gestión de inquilinos": una fila por contrato vigente,
+// ordenado por inmueble (y ubicación) y pintado de un color por inmueble, con total general.
+const COLORES_INMUEBLE = ['#FDE2D2', '#DCEBFA', '#FFF3C4', '#E3F2DB', '#EBDDF5', '#D6F0EE', '#FADADD', '#E8E8E8'];
+const natural = (a, b) => String(a).localeCompare(String(b), 'es', { numeric: true, sensitivity: 'base' });
+
+export async function initVigentes() {
+  const panel = qs('#panel-vigentes-body'); if (!panel) return;
+  const barra = el('div', { class: 'rx-barra no-print' });
+  const resultado = el('div', { id: 'reporte-vigentes-resultado' });
+  const dl = qs('#btn-imprimir-reporte-vigentes');
+  panel.append(barra, resultado);
+  const filtros = { propiedad: '' };
+  let contratos = []; let totalInmuebles = 0;
+
+  const cargar = async () => {
+    resultado.innerHTML = '<div class="skeleton" style="height:120px;"></div>';
+    try {
+      const [cRes, pRes] = await Promise.all([
+        supabase.from('contratos_alquiler')
+          .select('id, estado, monto_renta, moneda, fecha_inicio, fecha_fin, inquilino:inquilino_id(nombre), seccion:seccion_id(nombre, propiedad:propiedad_id(id, nombre_referencial, distrito)), secciones_contrato:contratos_alquiler_secciones(seccion:seccion_id(nombre))')
+          .in('estado', ['vigente', 'por_vencer']),
+        supabase.from('secciones').select('id', { count: 'exact', head: true }),
+      ]);
+      if (cRes.error) throw cRes.error;
+      totalInmuebles = pRes.count ?? 0;
+      contratos = (cRes.data ?? []).map((c) => {
+        const nombres = [...new Set([c.seccion?.nombre, ...(c.secciones_contrato ?? []).map((s) => s.seccion?.nombre)].filter(Boolean))].sort(natural);
+        return { ...c, prop: c.seccion?.propiedad ?? null, ubicacion: nombres.join(' y ') || '—', ubicOrden: nombres[0] ?? '', nUnidades: nombres.length || 1 };
+      }).sort((a, b) => natural(a.prop?.nombre_referencial ?? '~', b.prop?.nombre_referencial ?? '~') || natural(a.ubicOrden, b.ubicOrden));
+      pintar();
+    } catch (err) { console.error(err); resultado.innerHTML = '<div class="card"><p class="subtitle">No se pudieron cargar los contratos.</p></div>'; }
+  };
+
+  const pintar = () => {
+    barra.innerHTML = '';
+    const props = [...new Map(contratos.filter((c) => c.prop).map((c) => [c.prop.id, c.prop.nombre_referencial])).entries()].sort((a, b) => natural(a[1], b[1]));
+    const s = selectEl('rxv-prop', [['', 'Todos los inmuebles'], ...props], filtros.propiedad);
+    s.addEventListener('change', () => { filtros.propiedad = s.value; pintar(); });
+    barra.append(campo('Inmueble', s));
+    const vista = contratos.filter((c) => !filtros.propiedad || c.prop?.id === filtros.propiedad);
+    resultado.innerHTML = '';
+    if (dl) dl.style.display = vista.length ? 'inline-flex' : 'none';
+    if (!vista.length) { resultado.append(el('div', { class: 'card' }, [el('div', { class: 'empty-state' }, [el('div', { class: 'icon' }, '📋'), el('p', {}, 'No hay contratos de alquiler vigentes.')])])); return; }
+
+    const colorDe = new Map(props.map(([id], i) => [id, COLORES_INMUEBLE[i % COLORES_INMUEBLE.length]]));
+    const monedas = [...new Set(vista.map((c) => c.moneda || 'PEN'))];
+    const fm = (n, m) => (m === 'USD' ? `US$ ${Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : formatCurrency(n));
+    const totalPor = (m) => vista.filter((c) => (c.moneda || 'PEN') === m).reduce((s, c) => s + Number(c.monto_renta || 0), 0);
+    const nInmuebles = vista.reduce((s, c) => s + c.nUnidades, 0); // unidades alquiladas (secciones), como en tu reporte
+    const td = (t2, st = '') => el('td', { style: `padding:6px 10px; ${st}` }, t2);
+    const filas = vista.map((c) => el('tr', { style: `background:${colorDe.get(c.prop?.id) ?? '#fff'};` }, [
+      td(c.inquilino?.nombre ?? '—', 'font-weight:600;'),
+      td(c.prop?.nombre_referencial ?? '—'),
+      td(c.ubicacion),
+      td(fm(c.monto_renta, c.moneda || 'PEN'), 'text-align:right; white-space:nowrap;'),
+      td(dmy(c.fecha_inicio), 'text-align:center; white-space:nowrap;'),
+      td(c.fecha_fin ? dmy(c.fecha_fin) : 'Indefinido', 'text-align:center; white-space:nowrap;'),
+      td(c.estado === 'por_vencer' ? 'Por vencer' : 'Vigente', 'text-align:center;'),
+    ]));
+    filas.push(el('tr', { class: 'reporte-total-row', style: 'font-weight:800; background:#fff; border-top:2px solid #1B3A5C;' }, [
+      td('Total General', 'font-weight:800;'), td(''), td(''),
+      td(monedas.map((m) => fm(totalPor(m), m)).join(' · '), 'text-align:right; white-space:nowrap; font-weight:800;'), td(''), td(''), td(''),
+    ]));
+    const th = (t2, st = '') => el('th', { style: `background:#2E75B6; color:#fff; padding:8px 10px; text-align:left; ${st}` }, t2);
+    resultado.append(el('div', { class: 'card reporte-imprimible' }, [
+      el('div', { style: 'display:flex; justify-content:space-between; gap:20px; flex-wrap:wrap; margin-bottom:14px;' }, [
+        el('div', {}, [
+          el('div', { style: 'font-size:20px; font-weight:800; color:#1B3A5C;' }, 'CONTROL Y GESTIÓN DE INQUILINOS'),
+          el('div', { style: 'margin-top:6px;' }, [el('strong', {}, 'Total Contratos: '), `${vista.length}`]),
+          el('div', { style: 'color:var(--gray-500);' }, `Inmuebles registrados: ${totalInmuebles} (unidades)`),
+        ]),
+        el('div', { style: 'text-align:right;' }, [
+          el('div', {}, [el('strong', {}, 'Renta Mensual Total: '), monedas.map((m) => fm(totalPor(m), m)).join(' · ')]),
+          el('div', { style: 'color:var(--gray-500);' }, `Moneda: ${monedas.map((m) => (m === 'USD' ? 'Dólares (US$)' : 'Soles (S/)')).join(' · ')}`),
+        ]),
+        el('div', { style: 'text-align:right;' }, [
+          el('div', {}, [el('strong', {}, 'FECHA: '), dmy(hoyISO())]),
+          el('div', { style: 'color:var(--gray-500);' }, `${nInmuebles} inmueble${nInmuebles === 1 ? '' : 's'} activo${nInmuebles === 1 ? '' : 's'}`),
+        ]),
+      ]),
+      el('div', { class: 'table-wrap' }, [el('table', { class: 'data-table reporte-tabla', style: 'border-collapse:collapse; width:100%;' }, [
+        el('thead', {}, [el('tr', {}, [th('Inquilino'), th('Inmueble'), th('Ubicación'), th('Renta Mensual', 'text-align:right;'), th('Inicio Vigencia', 'text-align:center;'), th('Fin Vigencia', 'text-align:center;'), th('Estado', 'text-align:center;')])]),
+        el('tbody', {}, filas),
+      ])]),
+    ]));
+  };
+
+  ctx.bindDescarga?.('#btn-imprimir-reporte-vigentes', '#reporte-vigentes-resultado .reporte-imprimible', () => `control-inquilinos-${hoyISO()}`);
+  await cargar();
+}
+
 /* ================================== PRÉSTAMOS ================================== */
 export async function initPrestamos() {
   const panel = qs('#panel-prestamos-body'); if (!panel) return;
@@ -396,7 +488,7 @@ export function initReportesExtra({ bindDescarga, getColorAcento }) {
   inyectarEstilos();
   // Carga perezosa: cada pestaña se arma la primera vez que se abre.
   const hechos = new Set();
-  const iniciar = { prestamos: initPrestamos, graficos: initGraficos };
+  const iniciar = { prestamos: initPrestamos, graficos: initGraficos, vigentes: initVigentes };
   document.querySelectorAll('.tab-btn[data-tab]').forEach((b) => b.addEventListener('click', () => {
     const t = b.dataset.tab;
     if (iniciar[t] && !hechos.has(t)) { hechos.add(t); iniciar[t]().catch((err) => { console.error(err); showToast('No se pudo cargar esta pestaña.', 'error'); }); }

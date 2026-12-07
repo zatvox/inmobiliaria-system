@@ -159,11 +159,13 @@ function pintar(focoId) {
   const filasPend = base.filter((r) => enRango(r) && (!fv.propiedad || r.propiedad_id === fv.propiedad) && (!fv.servicio || r.tipo_servicio_id === fv.servicio)
     && (!qv || `${r.tipo_servicio?.nombre} ${r.propiedad?.nombre_referencial} ${r.cuenta_servicio?.nombre ?? ''} ${r.cuenta_servicio?.codigo ?? ''} ${r.nro_suministro ?? ''} ${r.periodo}`.toLowerCase().includes(qv)))
     .sort((a, b) => (a.fecha_vencimiento_recibo ?? '9999').localeCompare(b.fecha_vencimiento_recibo ?? '9999'));
-  cont.append(tabla(['Vence', 'Servicio', 'Propiedad', 'Periodo', 'Monto', 'Estado', ''],
+  const dm = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+  const rango = (r) => (r.fecha_inicio_consumo && r.fecha_fin_consumo ? `${dm(r.fecha_inicio_consumo)} → ${dm(r.fecha_fin_consumo)}` : r.periodo);
+  cont.append(tabla(['Vence', 'Servicio', 'Propiedad', 'Consumo', 'N° recibo', 'Suministro', 'Monto', 'Estado', ''],
     filasPend.map((r) => [
       formatDate(r.fecha_vencimiento_recibo),
       `${esc(r.tipo_servicio?.nombre)}${esc(nombreCuenta(r))}${esInterno(r.tipo_servicio_id) ? ' <span class="ctrl-tag">interno</span>' : ''}`,
-      esc(r.propiedad?.nombre_referencial), r.periodo, formatCurrency(r.monto_total_recibo), chipVenc(r),
+      esc(r.propiedad?.nombre_referencial), rango(r), esc(r.nro_recibo || '—'), esc(r.nro_suministro || '—'), formatCurrency(r.monto_total_recibo), chipVenc(r),
       botonPagar(r),
     ]), Object.values(fv).some(Boolean) ? 'Ningún recibo coincide con los filtros.' : 'No hay recibos pendientes. 🎉'));
   if (filasPend.length) {

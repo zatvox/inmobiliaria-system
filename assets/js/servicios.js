@@ -1057,19 +1057,29 @@ async function renderRecibosCuadro() {
   }
 }
 
+const fmtDM = (iso) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(2, 4)}` : '');
+/** "10/10/26 → 10/11/26" (o el mes si el recibo es antiguo y no tiene intervalo). */
+function rangoConsumo(r) {
+  return r.fecha_inicio_consumo && r.fecha_fin_consumo ? `${fmtDM(r.fecha_inicio_consumo)} → ${fmtDM(r.fecha_fin_consumo)}` : r.periodo;
+}
+const sumarDias = (iso, n) => { const d = new Date(`${iso}T00:00:00`); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
+const sumarMesIso = (iso) => { const d = new Date(`${iso}T00:00:00`); d.setMonth(d.getMonth() + 1); return d.toISOString().slice(0, 10); };
+
 async function renderRecibosLista() {
   const tbody = qs('#recibos-tbody');
   try {
     const recibos = await listRecibosGenerales({ propiedadId: qs('#filtro-recibo-propiedad').value, tipoServicioId: qs('#filtro-recibo-servicio')?.value ?? '' });
     tbody.innerHTML = '';
     if (!recibos.length) {
-      tbody.append(el('tr', {}, [el('td', { colspan: '6' }, [el('div', { class: 'empty-state' }, [el('div', { class: 'icon' }, '🧾'), el('p', {}, 'Sin recibos generales registrados.')])])]));
+      tbody.append(el('tr', {}, [el('td', { colspan: '8' }, [el('div', { class: 'empty-state' }, [el('div', { class: 'icon' }, '🧾'), el('p', {}, 'Sin recibos generales registrados.')])])]));
       return;
     }
     recibos.forEach((r) => tbody.append(el('tr', {}, [
       el('td', {}, r.propiedad?.nombre_referencial ?? '—'),
       el('td', {}, `${r.tipo_servicio?.nombre ?? '—'}${r.cuenta_servicio ? ' · ' + r.cuenta_servicio.codigo : ''}`),
-      el('td', {}, r.periodo),
+      el('td', {}, rangoConsumo(r)),
+      el('td', {}, r.nro_recibo || '—'),
+      el('td', {}, r.nro_suministro || '—'),
       el('td', {}, formatCurrency(r.monto_total_recibo)),
       el('td', { html: badgeHtml(r.estado_pago === 'pagado' ? 'pagada' : 'pendiente') }),
       el('td', { class: 'actions' }, [
@@ -1116,13 +1126,31 @@ function bindRecibos() {
   qs('#btn-nuevo-recibo')?.addEventListener('click', () => openReciboModal());
   qs('#re-propiedad')?.addEventListener('change', refreshCuentasRecibo);
   qs('#re-tipo-servicio')?.addEventListener('change', refreshCuentasRecibo);
-  ['#re-propiedad', '#re-tipo-servicio', '#re-cuenta', '#re-periodo'].forEach((id) => qs(id)?.addEventListener('change', actualizarContextoRecibo));
+  ['#re-propiedad', '#re-tipo-servicio', '#re-cuenta'].forEach((id) => qs(id)?.addEventListener('change', () => {
+    const f = qs('#form-recibo');
+    // Al cambiar de cuenta se vuelven a sugerir fechas y suministro (si no los escribiste tú).
+    if (!f.dataset.editingId) { qs('#re-suministro').value = ''; if (!f.dataset.iniTocado) { qs('#re-inicio').value = ''; if (!f.dataset.finTocado) qs('#re-fin').value = ''; } }
+    actualizarContextoRecibo();
+  }));
+  qs('#re-inicio')?.addEventListener('change', () => {
+    const f = qs('#form-recibo'), ini = qs('#re-inicio').value;
+    f.dataset.iniTocado = '1';
+    if (ini && !f.dataset.finTocado) qs('#re-fin').value = sumarMesIso(ini);
+    // El mes de imputación sale del inicio, salvo que el recibo venga de una celda del cuadro (mes fijo).
+    if (ini && (!f.dataset.periodoFijo || (f.dataset.inicioOrig && ini.slice(0, 7) !== f.dataset.inicioOrig.slice(0, 7)))) { f.dataset.periodoFijo = ''; qs('#re-periodo').value = ini.slice(0, 7); }
+    actualizarContextoRecibo();
+  });
+  qs('#re-fin')?.addEventListener('change', () => { qs('#form-recibo').dataset.finTocado = '1'; actualizarContextoRecibo(); });
   ['#re-monto', '#re-consumo'].forEach((id) => qs(id)?.addEventListener('input', actualizarContextoRecibo));
+  qs('#re-nro-recibo')?.addEventListener('input', () => { clearTimeout(bindRecibos._t); bindRecibos._t = setTimeout(actualizarContextoRecibo, 350); });
 
   const form = qs('#form-recibo');
   form.addEventListener('submit', async (evt) => {
     evt.preventDefault();
     if (!validateForm(form)) return;
+    const ini = qs('#re-inicio').value, fin = qs('#re-fin').value;
+    if (!ini || !fin || fin <= ini) { showToast('El consumo "hasta" debe ser posterior al "desde".', 'error'); return; }
+    if (!qs('#re-nro-recibo').value.trim()) { showToast('Ingresa el N° de recibo.', 'error'); return; }
     const btn = qs('#btn-guardar-recibo');
     setLoading(btn, true);
     try {
@@ -1137,7 +1165,10 @@ function bindRecibos() {
         propiedad_id: propiedadId,
         tipo_servicio_id: qs('#re-tipo-servicio').value,
         cuenta_servicio_id: qs('#re-cuenta').value || null,
-        periodo: qs('#re-periodo').value,
+        periodo: qs('#re-periodo').value || ini.slice(0, 7),
+        fecha_inicio_consumo: ini,
+        fecha_fin_consumo: fin,
+        nro_recibo: qs('#re-nro-recibo').value.trim(),
         monto_total_recibo: montoTotal,
         consumo_total_recibo: consumoTotal,
         precio_unitario: consumoTotal ? Number((montoTotal / consumoTotal).toFixed(4)) : null,
@@ -1152,7 +1183,9 @@ function bindRecibos() {
       await renderRecibos();
     } catch (err) {
       console.error(err);
-      showToast('No se pudo guardar el recibo. ¿Ya existe uno para esa propiedad, servicio, periodo y cuenta?', 'error');
+      const dupNro = /uq_recibos_generales_nro_recibo/.test(err?.message ?? '');
+      const faltaSql = /nro_recibo|fecha_inicio_consumo|nro_suministro/.test(err?.message ?? '') && !dupNro;
+      showToast(dupNro ? 'Ese N° de recibo ya está registrado para esta cuenta.' : faltaSql ? 'Falta ejecutar el SQL 39 (y el 36/37) en Supabase.' : 'No se pudo guardar el recibo. ¿Ya existe uno para ese mes de imputación, servicio y cuenta?', 'error', 6000);
     } finally {
       setLoading(btn, false);
     }
@@ -1181,9 +1214,17 @@ async function openReciboModal(recibo = null, preset = null) {
   qs('#re-propiedad').value = recibo?.propiedad_id ?? preset?.propiedadId ?? '';
   qs('#re-tipo-servicio').value = recibo?.tipo_servicio_id ?? preset?.tipoServicioId ?? '';
   await refreshCuentasRecibo();
+  form.dataset.finTocado = ''; form.dataset.iniTocado = ''; form.dataset.suministroAuto = ''; form.dataset.periodoFijo = ''; form.dataset.inicioOrig = '';
+  qs('#re-nro-recibo').value = ''; qs('#re-inicio').value = ''; qs('#re-fin').value = '';
   if (recibo) {
     qs('#re-cuenta').value = recibo.cuenta_servicio_id ?? '';
     qs('#re-periodo').value = recibo.periodo;
+    form.dataset.periodoFijo = '1';
+    qs('#re-inicio').value = recibo.fecha_inicio_consumo ?? '';
+    qs('#re-fin').value = recibo.fecha_fin_consumo ?? '';
+    form.dataset.inicioOrig = recibo.fecha_inicio_consumo ?? '';
+    form.dataset.finTocado = recibo.fecha_fin_consumo ? '1' : '';
+    qs('#re-nro-recibo').value = recibo.nro_recibo ?? '';
     qs('#re-monto').value = recibo.monto_total_recibo;
     qs('#re-consumo').value = recibo.consumo_total_recibo ?? '';
     qs('#re-fecha-venc').value = recibo.fecha_vencimiento_recibo ?? '';
@@ -1191,12 +1232,13 @@ async function openReciboModal(recibo = null, preset = null) {
     qs('#re-notas').value = recibo.notas ?? '';
   } else {
     qs('#re-periodo').value = preset?.periodo ?? periodoActual();
+    if (preset?.periodo) form.dataset.periodoFijo = '1';
     if (preset?.cuentaId) qs('#re-cuenta').value = preset.cuentaId;
   }
   qs('#re-foto-file').value = '';
-  // Desde una celda del cuadro la propiedad/servicio/cuenta/periodo ya vienen definidos: se bloquean.
+  // Desde una celda del cuadro la propiedad/servicio/cuenta ya vienen definidos: se bloquean.
   const desdeCelda = !!(recibo || preset);
-  ['#re-propiedad', '#re-tipo-servicio', '#re-cuenta', '#re-periodo'].forEach((id) => { qs(id).disabled = desdeCelda; });
+  ['#re-propiedad', '#re-tipo-servicio', '#re-cuenta'].forEach((id) => { qs(id).disabled = desdeCelda; });
   await actualizarContextoRecibo();
   openModal('modal-recibo');
   setTimeout(() => qs('#re-monto')?.focus(), 80);
@@ -1209,19 +1251,46 @@ async function actualizarContextoRecibo() {
   const form = qs('#form-recibo');
   const editingId = form.dataset.editingId;
   const sel = (id) => qs(id).selectedOptions[0]?.textContent?.trim() ?? '';
-  const propiedadId = qs('#re-propiedad').value, tipoId = qs('#re-tipo-servicio').value, cuentaId = qs('#re-cuenta').value, periodo = qs('#re-periodo').value;
-  if (!propiedadId || !tipoId || !periodo) { box.style.display = 'none'; return; }
+  const propiedadId = qs('#re-propiedad').value, tipoId = qs('#re-tipo-servicio').value, cuentaId = qs('#re-cuenta').value;
+  if (!propiedadId || !tipoId) { box.style.display = 'none'; return; }
+  const lista0 = await listRecibosGenerales({ propiedadId, tipoServicioId: tipoId }).catch(() => []);
+  const mismaTodos = lista0.filter((r) => (r.cuenta_servicio_id ?? '') === cuentaId);
+  // Sugerir inicio/fin del consumo: el inicio = fin del recibo anterior; el fin = un mes después.
+  if (!editingId && !qs('#re-inicio').value) {
+    const per = qs('#re-periodo').value || periodoActual();
+    const ant = mismaTodos.filter((r) => r.fecha_fin_consumo && r.periodo < per)[0] ?? mismaTodos.filter((r) => r.fecha_fin_consumo)[0];
+    const ini = ant?.fecha_fin_consumo ?? `${per}-01`;
+    qs('#re-inicio').value = ini;
+    if (!form.dataset.periodoFijo) qs('#re-periodo').value = ini.slice(0, 7);
+    if (!qs('#re-fin').value) qs('#re-fin').value = sumarMesIso(ini);
+  }
+  const periodo = qs('#re-periodo').value;
+  if (!periodo) { box.style.display = 'none'; return; }
+  const ini = qs('#re-inicio').value, fin = qs('#re-fin').value;
+  const diasHint = qs('#re-dias-hint');
+  if (diasHint) diasHint.textContent = ini && fin && fin > ini ? `${Math.round((new Date(fin) - new Date(ini)) / 86400000)} días de consumo` : '';
   const titulo = [sel('#re-propiedad'), sel('#re-tipo-servicio'), cuentaId ? sel('#re-cuenta') : '', periodo].filter(Boolean).join(' · ');
   let extra = '';
   try {
-    const lista = await listRecibosGenerales({ propiedadId, tipoServicioId: tipoId });
-    const misma = lista.filter((r) => (r.cuenta_servicio_id ?? '') === cuentaId);
+    const lista = lista0;
+    const misma = mismaTodos;
     const prev = misma.find((r) => r.periodo === periodoAnterior(periodo));
-    // Sugerir el n° de suministro (recibo anterior → cualquier recibo previo de la cuenta → nro_cliente de la cuenta)
+    // N° de suministro: fijo por cuenta (se toma de la cuenta; si no lo tiene, del último recibo o del nro_cliente).
     if (!editingId && !qs('#re-suministro').value) {
-      let sug = prev?.nro_suministro || misma.find((r) => r.nro_suministro)?.nro_suministro || '';
+      let sug = '';
+      if (cuentaId) { try { const c = (await listCuentasServicio({ propiedadId, tipoServicioId: tipoId })).find((x) => x.id === cuentaId); sug = c?.nro_suministro || ''; } catch { /* sin sugerencia */ } }
+      if (!sug) sug = prev?.nro_suministro || misma.find((r) => r.nro_suministro)?.nro_suministro || '';
       if (!sug && cuentaId) { try { sug = (await listCuentasServicio({ propiedadId, tipoServicioId: tipoId })).find((c) => c.id === cuentaId)?.nro_cliente || ''; } catch { /* sin sugerencia */ } }
       if (sug) qs('#re-suministro').value = sug;
+    }
+    // Avisos: N° de recibo repetido y intervalos de consumo que se cruzan.
+    const nro = qs('#re-nro-recibo').value.trim().toLowerCase();
+    const hintNro = qs('#re-nro-recibo-hint');
+    const dupNro = nro ? lista.find((r) => r.id !== editingId && (r.nro_recibo ?? '').trim().toLowerCase() === nro && (r.cuenta_servicio_id ?? '') === cuentaId) : null;
+    if (hintNro) { hintNro.textContent = dupNro ? `⚠ Ya registrado en el periodo ${rangoConsumo(dupNro)}.` : 'Único por recibo (como el n° de factura).'; hintNro.style.color = dupNro ? '#B45309' : ''; }
+    if (ini && fin) {
+      const cruza = misma.find((r) => r.id !== editingId && r.fecha_inicio_consumo && r.fecha_fin_consumo && r.fecha_inicio_consumo < fin && r.fecha_fin_consumo > ini);
+      if (cruza) extra += `<span style="color:#B45309; font-weight:600;">⚠ El consumo se cruza con el recibo ${rangoConsumo(cruza)}.</span> `;
     }
     if (prev) {
       extra += `Mes anterior: <b>${formatCurrency(prev.monto_total_recibo)}</b>${prev.consumo_total_recibo ? ` · consumo ${formatNumber(prev.consumo_total_recibo, 3)}` : ''}`;
@@ -1268,7 +1337,7 @@ async function renderCuentas() {
       tbody.append(el('tr', {}, [
         el('td', {}, c.propiedad?.nombre_referencial ?? '—'),
         el('td', {}, c.tipo_servicio?.nombre ?? '—'),
-        el('td', {}, c.codigo),
+        el('td', {}, c.nro_suministro ? `${c.codigo} · Sum. ${c.nro_suministro}` : c.codigo),
         el('td', {}, c.nombre || '—'),
         el('td', {}, n ? el('span', { class: 'badge badge-disponible' }, `${n} medidor${n === 1 ? '' : 'es'}`) : el('span', { class: 'badge badge-inactivo' }, 'Ninguno todavía')),
         el('td', {}, c.activo ? el('span', { class: 'badge badge-disponible' }, 'Activa') : el('span', { class: 'badge badge-inactivo' }, 'Inactiva')),
@@ -1310,6 +1379,7 @@ function bindCuentas() {
       tipo_servicio_id: qs('#cu-tipo-servicio').value,
       codigo: qs('#cu-codigo').value.trim(),
       nombre: qs('#cu-nombre').value.trim() || null,
+      nro_suministro: qs('#cu-suministro').value.trim() || null,
       notas: qs('#cu-notas').value || null,
     };
     const btn = qs('#btn-guardar-cuenta');
@@ -1338,6 +1408,7 @@ function openCuentaModal(cuenta = null) {
   qs('#cu-tipo-servicio').value = cuenta?.tipo_servicio_id ?? '';
   qs('#cu-codigo').value = cuenta?.codigo ?? '';
   qs('#cu-nombre').value = cuenta?.nombre ?? '';
+  qs('#cu-suministro').value = cuenta?.nro_suministro ?? '';
   qs('#cu-notas').value = cuenta?.notas ?? '';
   openModal('modal-cuenta');
 }

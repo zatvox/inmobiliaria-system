@@ -151,8 +151,8 @@
           </div>
           <div class="table-wrap" id="recibos-vista-lista" style="display:none;">
             <table class="data-table">
-              <thead><tr><th>Propiedad</th><th>Servicio</th><th>Periodo</th><th>Monto total</th><th>Estado</th><th></th></tr></thead>
-              <tbody id="recibos-tbody"><tr><td colspan="6"><div class="skeleton" style="height:20px;"></div></td></tr></tbody>
+              <thead><tr><th>Propiedad</th><th>Servicio</th><th>Periodo de consumo</th><th>N° recibo</th><th>Suministro</th><th>Monto total</th><th>Estado</th><th></th></tr></thead>
+              <tbody id="recibos-tbody"><tr><td colspan="8"><div class="skeleton" style="height:20px;"></div></td></tr></tbody>
             </table>
           </div>
           <div class="table-wrap" id="recibos-vista-cuadro"></div>
@@ -410,8 +410,23 @@
               <div class="hint">Elige la cuenta si esta propiedad tiene varias (ej. Lt14, Lt15). Si tiene una sola, déjalo así.</div>
             </div>
             <div class="form-field">
-              <label for="re-periodo">Periodo *</label>
-              <input type="month" id="re-periodo" required />
+              <label for="re-inicio">Consumo desde *</label>
+              <input type="date" id="re-inicio" required />
+            </div>
+            <div class="form-field">
+              <label for="re-fin">Consumo hasta *</label>
+              <input type="date" id="re-fin" required />
+              <div class="hint" id="re-dias-hint"></div>
+            </div>
+            <div class="form-field">
+              <label for="re-periodo">Mes de imputación</label>
+              <input type="month" id="re-periodo" readonly tabindex="-1" />
+              <div class="hint">Sale de la fecha de inicio del consumo.</div>
+            </div>
+            <div class="form-field">
+              <label for="re-nro-recibo">N° de recibo *</label>
+              <input type="text" id="re-nro-recibo" required placeholder="Como figura en el recibo" autocomplete="off" />
+              <div class="hint" id="re-nro-recibo-hint">Único por recibo (como el n° de factura).</div>
             </div>
             <div class="form-field">
               <label for="re-monto">Monto total del recibo *</label>
@@ -425,7 +440,7 @@
             <div class="form-field">
               <label for="re-suministro">N° de suministro</label>
               <input type="text" id="re-suministro" placeholder="Como figura en el recibo" autocomplete="off" />
-              <div class="hint">Se sugiere el de la cuenta o del recibo anterior.</div>
+              <div class="hint">Fijo por medidor general: se toma de la cuenta de servicio.</div>
             </div>
             <div class="form-field">
               <label for="re-fecha-venc">Fecha de vencimiento del recibo</label>
@@ -471,6 +486,11 @@
               <label for="cu-codigo">Código de la cuenta *</label>
               <input type="text" id="cu-codigo" required placeholder="Ej. Lt14" />
               <div class="error-msg">Ingresa un código para identificar la cuenta.</div>
+            </div>
+            <div class="form-field">
+              <label for="cu-suministro">N° de suministro</label>
+              <input type="text" id="cu-suministro" placeholder="Del medidor general (no cambia)" autocomplete="off" />
+              <div class="hint">Se copia solo a cada recibo nuevo de esta cuenta.</div>
             </div>
             <div class="form-field">
               <label for="cu-nombre">Nombre (opcional)</label>
