@@ -240,7 +240,7 @@ function actualizarTotalesCronograma() {
   const tm = tasaMensual(num('#pr-tasa'), qs('#pr-tasa-tipo').value);
   const ok = Math.abs(saldoFinal) < 0.005 && Math.abs(t.capital - monto) < 0.005;
   qs('#pr-resumen').innerHTML = prFilas.length
-    ? `<span>Tasa mensual: <b>${tm.toFixed(4)}%</b></span><span>Total capital: <b>${fm(t.capital)}</b></span><span>Total intereses: <b>${fm(t.interes)}</b></span><span>Total a pagar: <b>${fm(t.cuota)}</b></span>${ok ? '<span style="color:#15803D;">✓ El saldo llega a 0</span>' : `<span style="color:#DC2626;">⚠ Saldo final ${fm(saldoFinal)} (debe ser 0)</span>`}`
+    ? `<span>Tasa mensual: <b>${Number(tm.toFixed(6))}%</b></span><span>Total capital: <b>${fm(t.capital)}</b></span><span>Total intereses: <b>${fm(t.interes)}</b></span><span>Total a pagar: <b>${fm(t.cuota)}</b></span>${ok ? '<span style="color:#15803D;">✓ El saldo llega a 0</span>' : `<span style="color:#DC2626;">⚠ Saldo final ${fm(saldoFinal)} (debe ser 0)</span>`}`
     : '';
   qs('#pr-cron-foot').innerHTML = prFilas.length ? `<tr><td>Total</td><td>${fm(t.cuota)}</td><td>${fm(t.capital)}</td><td>${fm(t.interes)}</td><td></td><td></td></tr>` : '';
   prFilas.forEach((f, i) => {
@@ -336,7 +336,7 @@ function bindFormPrestamo() {
         prestamista_id: qs('#pr-prestamista').value, prestatario_id: qs('#pr-prestatario').value,
         moneda: qs('#pr-moneda').value, monto, n_cuotas: prFilas.length,
         tasa_valor: num('#pr-tasa'), tasa_tipo: qs('#pr-tasa-tipo').value,
-        tasa_mensual: Math.round(tasaMensual(num('#pr-tasa'), qs('#pr-tasa-tipo').value) * 1e6) / 1e6,
+        tasa_mensual: Math.round(tasaMensual(num('#pr-tasa'), qs('#pr-tasa-tipo').value) * 1e10) / 1e10,
         fecha_desembolso: qs('#pr-fecha-desembolso').value, fecha_primera_cuota: prFilas[0].fecha_pago,
         dia_vencimiento: Number(prFilas[0].fecha_pago.slice(8, 10)),
       });

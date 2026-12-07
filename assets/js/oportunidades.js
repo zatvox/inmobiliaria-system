@@ -11,16 +11,29 @@ import {
 } from './supabase-data.js';
 import { qs, qsa, el, formatDate, badgeHtml, showToast, openModal, closeModal, validateForm, setLoading, confirmAction, debounce } from './utils.js';
 import { isAdmin } from './auth.js';
+import { abrirPublicacion } from './publicacion-ui.js';
+import { cargarCategorias, abrirSubida, abrirVistaPrevia, descargarDocumento, etiquetaCategoria, iconoCategoria, fmtTamano } from './documentos-ui.js';
+import { listDocumentos, getPublicacion } from './supabase-data.js';
 
 let profile = null;
 let activeTipo = 'venta';
 
-const ETAPA_ORDEN = ['prospecto', 'visita_agendada', 'negociacion', 'separacion', 'firma_contrato', 'cerrado', 'perdido'];
+// Las etapas dependen del tipo: en alquiler no hay "separación", hay "evaluación del inquilino"
+// (donde se revisan DNIs, documentos y aval). Se valida en la app, no con CHECK por tipo.
+const ETAPAS = {
+  venta: ['prospecto', 'visita_agendada', 'negociacion', 'separacion', 'firma_contrato', 'cerrado', 'perdido'],
+  alquiler: ['prospecto', 'visita_agendada', 'negociacion', 'evaluacion_inquilino', 'firma_contrato', 'cerrado', 'perdido'],
+};
+const etapasDe = (tipo, actual = null) => {
+  const l = ETAPAS[tipo] ?? ETAPAS.venta;
+  return actual && !l.includes(actual) ? [...l, actual] : l;
+};
 
 async function main() {
   profile = await initShell('oportunidades');
   if (!profile) return;
 
+  llenarFiltroEtapa();
   bindTabs();
   bindToolbar();
   bindForm();
@@ -32,9 +45,17 @@ function bindTabs() {
     btn.addEventListener('click', () => {
       activeTipo = btn.dataset.tab;
       qsa('.tab-btn[data-tab]').forEach((b) => b.classList.toggle('active', b === btn));
+      llenarFiltroEtapa();
       refresh();
     });
   });
+}
+
+function llenarFiltroEtapa() {
+  const sel = qs('#filter-etapa');
+  if (!sel) return;
+  sel.innerHTML = '<option value="">Todas las etapas</option>';
+  etapasDe(activeTipo).forEach((et) => sel.append(el('option', { value: et }, ETAPA_LABEL(et))));
 }
 
 function bindToolbar() {
@@ -66,14 +87,17 @@ async function refresh() {
 function renderRow(o) {
   const inmueble = o.seccion ? `${o.seccion.propiedades?.nombre_referencial ?? ''} · ${o.seccion.nombre}` : '—';
   const etapaSelect = el('select', { style: 'font-size:12px; padding:4px 6px;', onchange: (evt) => cambiarEtapa(o, evt.target.value) },
-    ETAPA_ORDEN.map((et) => el('option', { value: et, ...(et === o.etapa ? { selected: '' } : {}) }, ETAPA_LABEL(et))));
+    etapasDe(o.tipo_operacion, o.etapa).map((et) => el('option', { value: et, ...(et === o.etapa ? { selected: '' } : {}) }, ETAPA_LABEL(et))));
+  const esAlq = o.tipo_operacion === 'alquiler';
   return el('tr', {}, [
     el('td', {}, [el('div', { style: 'font-weight:600;' }, o.persona?.nombre ?? '—'), o.persona?.telefono ? el('div', { style: 'font-size:12px; color:var(--gray-500);' }, o.persona.telefono) : null]),
     el('td', {}, inmueble),
     el('td', {}, o.fuente || '—'),
     el('td', {}, isAdmin(profile) ? etapaSelect : el('span', { html: badgeHtml(o.etapa) })),
     el('td', {}, formatDate(o.updated_at)),
-    el('td', { class: 'actions' }, [
+    el('td', { class: 'actions', style: 'white-space:nowrap;' }, [
+      esAlq ? el('button', { class: 'btn btn-tertiary btn-sm', title: 'Ficha de publicación del aviso (Marketplace)', onclick: () => abrirPublicacion(o, refresh) }, '📣 Publicación') : null,
+      esAlq ? el('button', { class: `btn ${o.etapa === 'evaluacion_inquilino' ? 'btn-secondary' : 'btn-tertiary'} btn-sm`, title: 'Documentos del inquilino (DNI, aval, contrato…)', onclick: () => abrirDocsInquilino(o) }, '📁 Documentos') : null,
       el('button', { class: 'btn btn-tertiary btn-sm', 'data-admin-only': '', onclick: () => editOportunidad(o.id) }, 'Editar'),
       el('button', { class: 'btn btn-tertiary btn-sm', 'data-admin-only': '', onclick: () => handleDelete(o) }, '🗑️'),
     ]),
@@ -83,7 +107,7 @@ function renderRow(o) {
 function ETAPA_LABEL(et) {
   const labels = {
     prospecto: 'Prospecto', visita_agendada: 'Visita agendada', negociacion: 'Negociación',
-    separacion: 'Separación', firma_contrato: 'Firma de contrato', cerrado: 'Cerrado', perdido: 'Perdido',
+    separacion: 'Separación', evaluacion_inquilino: 'Evaluación del inquilino', firma_contrato: 'Firma de contrato', cerrado: 'Cerrado', perdido: 'Perdido',
   };
   return labels[et] ?? et;
 }
@@ -148,7 +172,7 @@ async function openModalOportunidad(oportunidad = null) {
 
   const etapaSelect = qs('#op-etapa');
   etapaSelect.innerHTML = '';
-  ETAPA_ORDEN.forEach((et) => etapaSelect.append(el('option', { value: et }, ETAPA_LABEL(et))));
+  etapasDe(tipoOperacion, oportunidad?.etapa).forEach((et) => etapaSelect.append(el('option', { value: et }, ETAPA_LABEL(et))));
 
   if (oportunidad) {
     seccionSelect.value = oportunidad.seccion_id ?? '';
@@ -205,6 +229,48 @@ function bindForm() {
       setLoading(btn, false);
     }
   });
+}
+
+/* ---- Documentos del inquilino (etapa evaluación) ---- */
+async function abrirDocsInquilino(o) {
+  await cargarCategorias();
+  document.getElementById('modal-op-docs')?.remove();
+  const cuerpo = el('div', { class: 'modal-body', style: 'max-height:68vh; overflow:auto;' });
+  const cerrar = () => overlay.remove();
+  const pintar = async () => {
+    cuerpo.innerHTML = '<div class="skeleton" style="height:22px;"></div>';
+    try {
+      const { rows } = await listDocumentos({ personaId: o.persona?.id ?? o.persona_id, limit: 200 });
+      cuerpo.innerHTML = '';
+      const nombre = o.persona?.nombre ?? '';
+      cuerpo.append(el('div', { class: 'hint', style: 'margin-bottom:10px;' }, `Documentos que cuelgan de ${nombre}. Revisa DNI, contrato y aval antes de pasar a firma.`));
+      if (!rows.length) cuerpo.append(el('div', { class: 'empty-state' }, [el('div', { class: 'icon' }, '📁'), el('p', {}, 'Aún no hay documentos de esta persona. Sube su DNI para empezar.')]));
+      else {
+        const t = el('table', { class: 'data-table' }, [el('thead', {}, el('tr', {}, ['Archivo', 'Categoría', 'Tamaño', ''].map((h) => el('th', {}, h)))), el('tbody', {})]);
+        rows.forEach((d) => t.querySelector('tbody').append(el('tr', {}, [
+          el('td', {}, el('a', { style: 'cursor:pointer; font-weight:600;', onclick: () => abrirVistaPrevia(d) }, d.nombre_archivo ?? '—')),
+          el('td', {}, `${iconoCategoria(d.categoria)} ${etiquetaCategoria(d.categoria)}`),
+          el('td', {}, fmtTamano(d.tamano_bytes) || '—'),
+          el('td', { class: 'actions' }, [el('button', { class: 'btn btn-tertiary btn-sm', onclick: () => abrirVistaPrevia(d) }, '👁 Ver'), el('button', { class: 'btn btn-tertiary btn-sm', onclick: () => descargarDocumento(d) }, '⬇')]),
+        ])));
+        cuerpo.append(el('div', { class: 'table-wrap' }, t));
+      }
+    } catch (err) { console.error(err); cuerpo.innerHTML = ''; showToast('No se pudieron cargar los documentos. ¿Ejecutaste el SQL 34?', 'error', 6000); }
+  };
+  const pid = o.persona?.id ?? o.persona_id;
+  const overlay = el('div', { class: 'modal-overlay open', id: 'modal-op-docs', 'aria-hidden': 'false' }, [
+    el('div', { class: 'modal', style: 'max-width:820px; width:96vw;' }, [
+      el('div', { class: 'modal-header' }, [el('h3', {}, `📁 Documentos del inquilino · ${o.persona?.nombre ?? ''}`), el('button', { class: 'modal-close', type: 'button', onclick: cerrar }, '×')]),
+      cuerpo,
+      el('div', { class: 'modal-footer' }, [
+        el('a', { class: 'btn btn-tertiary', href: `documentos.html?persona=${pid}&oportunidad=${o.id}&nombre=${encodeURIComponent(o.persona?.nombre ?? '')}` }, 'Abrir en Documentos'),
+        el('button', { class: 'btn btn-primary', type: 'button', onclick: () => abrirSubida({ categoria: 'dni_inquilino', persona_id: pid, persona_nombre: o.persona?.nombre, oportunidad_id: o.id, alTerminar: pintar }) }, '⬆ Subir documento'),
+      ]),
+    ]),
+  ]);
+  overlay.addEventListener('click', (e) => { if (e.target === overlay) cerrar(); });
+  document.body.append(overlay);
+  pintar();
 }
 
 async function handleDelete(o) {

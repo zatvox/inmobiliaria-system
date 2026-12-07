@@ -200,7 +200,7 @@ export const ESTADO_LABELS = {
   registrado: 'Registrado', verificado: 'Verificado',
   reportado: 'Reportado', en_proceso: 'En proceso', resuelto: 'Resuelto',
   prospecto: 'Prospecto', visita_agendada: 'Visita agendada', negociacion: 'Negociación',
-  separacion: 'Separación', firma_contrato: 'Firma de contrato', cerrado: 'Cerrado', perdido: 'Perdido',
+  separacion: 'Separación', evaluacion_inquilino: 'Evaluación del inquilino', firma_contrato: 'Firma de contrato', cerrado: 'Cerrado', perdido: 'Perdido',
 };
 export function badgeHtml(estado) {
   const label = ESTADO_LABELS[estado] ?? estado ?? '—';

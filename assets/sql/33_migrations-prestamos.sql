@@ -37,6 +37,10 @@ create table if not exists contratos_prestamo (
 create index if not exists idx_prestamo_prestatario on contratos_prestamo(prestatario_id);
 create index if not exists idx_prestamo_prestamista on contratos_prestamo(prestamista_id);
 
+-- 1b) Tasas con muchos decimales (ej. 0.68181818 %) — re-ejecutable
+alter table contratos_prestamo alter column tasa_valor type numeric(16,10);
+alter table contratos_prestamo alter column tasa_mensual type numeric(16,10);
+
 -- 2) Cronograma ---------------------------------------------------------------
 create table if not exists prestamo_cronograma (
   id uuid primary key default gen_random_uuid(),

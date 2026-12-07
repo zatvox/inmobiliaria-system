@@ -30,12 +30,16 @@ export function calcularCronograma({ monto, nCuotas, tasaValor, tasaTipo, fechaP
   if (!(m > 0) || !(n >= 1) || !fechaPrimeraCuota) return [];
   const tm = tasaMensual(tasaValor, tasaTipo) / 100;
   const capBase = r2(m / n);
-  const interes = r2(m * tm);
+  // El interés TOTAL se calcula exacto (sin redondear por cuota) y luego se reparte:
+  // así 15,000 al 0.681818% × 22 cuotas da 2,250.00 y no 2,249.94 por acumular centavos.
+  const interesTotal = r2(m * tm * n);
+  const intBase = r2(interesTotal / n);
   const diaPago = dia ?? Number(fechaPrimeraCuota.slice(8, 10));
   const filas = [];
   let saldo = m;
   for (let i = 1; i <= n; i += 1) {
     const capital = i === n ? r2(saldo) : capBase;
+    const interes = i === n ? r2(interesTotal - intBase * (n - 1)) : intBase;
     saldo = r2(saldo - capital);
     filas.push({
       nro: i,

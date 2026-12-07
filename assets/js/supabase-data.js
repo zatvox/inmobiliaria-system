@@ -1066,12 +1066,13 @@ export async function listTiposServicio() {
   return data;
 }
 
-export async function listMedidores({ propiedadId = '' } = {}) {
+export async function listMedidores({ propiedadId = '', soloActivos = false } = {}) {
   let query = supabase
     .from('medidores')
     .select('*, propiedad:propiedad_id(nombre_referencial), seccion:seccion_id(nombre), tipo_servicio:tipo_servicio_id(nombre, unidad_medida), cuenta_servicio:cuenta_servicio_id(id, codigo, nombre), medidores_reparto(id, seccion_id, porcentaje, seccion:seccion_id(nombre))')
     .order('created_at', { ascending: false });
   if (propiedadId) query = query.eq('propiedad_id', propiedadId);
+  if (soloActivos) query = query.neq('activo', false);
   const { data, error } = await query;
   if (error) throw error;
   return data;
@@ -1369,7 +1370,7 @@ export async function listOportunidades({ tipoOperacion = '', etapa = '', search
   let query = supabase
     .from('oportunidades')
     .select(`
-      id, tipo_operacion, etapa, fuente, notas, motivo_perdida, fecha_creacion, updated_at,
+      id, tipo_operacion, etapa, fuente, notas, motivo_perdida, fecha_creacion, updated_at, seccion_id, persona_id,
       contrato_venta_id, contrato_alquiler_id,
       seccion:seccion_id ( id, nombre, propiedad_id, propiedades(nombre_referencial, distrito) ),
       persona:persona_id ( id, nombre, telefono, email )
@@ -1889,4 +1890,167 @@ export async function savePrestamo(payload, filas, { id = '', reemplazarCronogra
 export async function updatePrestamoDatos(id, datos_contrato) {
   const { error } = await supabase.from('contratos_prestamo').update({ datos_contrato }).eq('id', id);
   if (error) throw error;
+}
+
+
+/* ============ DOCUMENTOS REALES + PUBLICACIONES (SQL 34) ============ */
+export const CATEGORIAS_DOC_DEFAULT = [
+  { clave: 'contrato', etiqueta: 'Contratos', icono: '📄' },
+  { clave: 'dni_inquilino', etiqueta: 'DNI de inquilinos', icono: '🪪' },
+  { clave: 'dni_propietario', etiqueta: 'DNI de propietarios', icono: '🪪' },
+  { clave: 'partida_registral', etiqueta: 'Partidas registrales', icono: '📜' },
+  { clave: 'hr_pu', etiqueta: 'HR / PU', icono: '🏛️' },
+  { clave: 'recibo_servicio', etiqueta: 'Recibos de servicios', icono: '🧾' },
+  { clave: 'comprobante_pago', etiqueta: 'Vouchers y comprobantes de pago', icono: '💳' },
+  { clave: 'inventario_entrega', etiqueta: 'Inventario de entrega', icono: '📋' },
+  { clave: 'foto_inmueble', etiqueta: 'Fotos de inmuebles', icono: '📷' },
+  { clave: 'comprobante_mantenimiento', etiqueta: 'Comprobantes de mantenimiento', icono: '🛠️' },
+  { clave: 'tributo', etiqueta: 'Tributos municipales', icono: '🏦' },
+  { clave: 'lectura_medidor', etiqueta: 'Medidores y lecturas', icono: '⚡' },
+  { clave: 'otro', etiqueta: 'Otros', icono: '📁' },
+];
+
+export async function listCategoriasDocumento() {
+  try {
+    const { data, error } = await supabase.from('catalogos').select('valor, orden, metadata').eq('tipo', 'categoria_documento').eq('activo', true).order('orden');
+    if (error || !data?.length) return CATEGORIAS_DOC_DEFAULT;
+    return data.map((c) => ({ clave: c.valor, etiqueta: c.metadata?.etiqueta ?? c.valor, icono: c.metadata?.icono ?? '📁' }));
+  } catch { return CATEGORIAS_DOC_DEFAULT; }
+}
+
+// Contadores por categoría en UNA consulta ligera (+ 2 conteos de fotos): la pantalla de carpetas carga al instante.
+export async function resumenDocumentos() {
+  const conteo = {};
+  const [docs, fp, fs] = await Promise.all([
+    supabase.from('propiedades_documentos').select('categoria'),
+    supabase.from('propiedades_fotos').select('id', { count: 'exact', head: true }),
+    supabase.from('secciones_fotos').select('id', { count: 'exact', head: true }),
+  ]);
+  if (docs.error) throw docs.error;
+  (docs.data ?? []).forEach((d) => { const k = d.categoria || 'otro'; conteo[k] = (conteo[k] ?? 0) + 1; });
+  conteo.foto_inmueble = (conteo.foto_inmueble ?? 0) + (fp.count ?? 0) + (fs.count ?? 0);
+  return conteo;
+}
+
+const DOC_SEL = `id, tipo, url_storage, descripcion, categoria, nombre_archivo, mime, tamano_bytes, created_at, entidad_ref,
+  propiedad_id, seccion_id, oportunidad_id, persona_id,
+  propiedad:propiedad_id(nombre_referencial), seccion:seccion_id(nombre, propiedades(nombre_referencial)), persona:persona_id(nombre)`;
+
+export async function listDocumentos({ categoria = '', personaId = '', oportunidadId = '', seccionId = '', propiedadId = '', search = '', limit = 50, offset = 0 } = {}) {
+  let q = supabase.from('propiedades_documentos').select(DOC_SEL, { count: 'exact' }).order('created_at', { ascending: false }).range(offset, offset + limit - 1);
+  if (categoria) q = q.eq('categoria', categoria);
+  if (personaId) q = q.eq('persona_id', personaId);
+  if (oportunidadId) q = q.eq('oportunidad_id', oportunidadId);
+  if (seccionId) q = q.eq('seccion_id', seccionId);
+  if (propiedadId) q = q.eq('propiedad_id', propiedadId);
+  if (search) q = q.ilike('nombre_archivo', `%${search}%`);
+  const { data, error, count } = await q;
+  if (error) throw error;
+  return { rows: data ?? [], total: count ?? 0 };
+}
+
+// "Fotos de inmuebles" = fotos ya cargadas en Inmuebles (propiedades_fotos + secciones_fotos), solo lectura.
+export async function listFotosInmuebles({ search = '', limit = 50, offset = 0 } = {}) {
+  const [p, s] = await Promise.all([
+    supabase.from('propiedades_fotos').select('id, url_storage, descripcion, created_at, propiedad:propiedad_id(nombre_referencial)').order('created_at', { ascending: false }),
+    supabase.from('secciones_fotos').select('id, url_storage, descripcion, created_at, seccion:seccion_id(nombre, propiedades(nombre_referencial))').order('created_at', { ascending: false }),
+  ]);
+  if (p.error) throw p.error;
+  if (s.error) throw s.error;
+  let todas = [
+    ...(p.data ?? []).map((f) => ({ id: `p-${f.id}`, foto: true, url_storage: f.url_storage, nombre_archivo: f.descripcion || f.url_storage.split('/').pop(), mime: 'image/jpeg', created_at: f.created_at, propiedad: f.propiedad, seccion: null, persona: null })),
+    ...(s.data ?? []).map((f) => ({ id: `s-${f.id}`, foto: true, url_storage: f.url_storage, nombre_archivo: f.descripcion || f.url_storage.split('/').pop(), mime: 'image/jpeg', created_at: f.created_at, propiedad: f.seccion?.propiedades ?? null, seccion: f.seccion, persona: null })),
+  ];
+  if (search) { const t = search.toLowerCase(); todas = todas.filter((f) => f.nombre_archivo.toLowerCase().includes(t)); }
+  todas.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+  return { rows: todas.slice(offset, offset + limit), total: todas.length };
+}
+
+export async function saveDocumentoArchivo(file, { categoria, propiedad_id = null, seccion_id = null, oportunidad_id = null, persona_id = null, descripcion = null }) {
+  const path = await uploadArchivo(file, `documentos/${categoria || 'otro'}`);
+  const { data, error } = await supabase.from('propiedades_documentos').insert({
+    tipo: categoria || 'otro', url_storage: path, categoria: categoria || 'otro', nombre_archivo: file.name,
+    mime: file.type || null, tamano_bytes: file.size, propiedad_id, seccion_id, oportunidad_id, persona_id, descripcion,
+  }).select().single();
+  if (error) { try { await removeArchivo(path); } catch { /* sin huérfanos */ } throw error; }
+  return data;
+}
+
+export async function updateDocumento(id, payload) {
+  const { data, error } = await supabase.from('propiedades_documentos').update(payload).eq('id', id).select().single();
+  if (error) throw error;
+  return data;
+}
+
+export async function deleteDocumento(doc) {
+  const { error } = await supabase.from('propiedades_documentos').delete().eq('id', doc.id);
+  if (error) throw error;
+  try { await removeArchivo(doc.url_storage); } catch (e) { console.error('Archivo no borrado del Storage:', e); }
+}
+
+export async function listPersonasLite() {
+  const { data, error } = await supabase.from('personas').select('id, nombre, dni_ruc').order('nombre');
+  if (error) throw error;
+  return data ?? [];
+}
+
+/* ---- Publicaciones (alquiler) ---- */
+export async function getContextoPublicacion(seccionId) {
+  const { data, error } = await supabase.from('secciones')
+    .select('id, nombre, tipo_seccion, area_m2, habitaciones, banos, cocheras, precio_alquiler_referencial, propiedad_id, propiedades(nombre_referencial, distrito, zona, n_pisos, anio_construccion, propietario:propietario_id(telefono))')
+    .eq('id', seccionId).single();
+  if (error) throw error;
+  const { data: fotos, error: e2 } = await supabase.from('secciones_fotos').select('id, url_storage, descripcion, orden').eq('seccion_id', seccionId).order('orden', { ascending: true });
+  if (e2) throw e2;
+  return { seccion: data, fotos: fotos ?? [] };
+}
+
+export async function getPublicacion(oportunidadId) {
+  const { data, error } = await supabase.from('publicaciones').select('*').eq('oportunidad_id', oportunidadId).order('created_at').limit(1);
+  if (error) throw error;
+  return data?.[0] ?? null;
+}
+
+export async function savePublicacion(payload, id = '') {
+  const q = id ? supabase.from('publicaciones').update(payload).eq('id', id) : supabase.from('publicaciones').insert(payload);
+  const { data, error } = await q.select().single();
+  if (error) throw error;
+  return data;
+}
+
+
+/* ===================== FOTOS DE SECCIONES (secciones_fotos) ===================== */
+export async function listSeccionFotos(seccionId) {
+  const { data, error } = await supabase.from('secciones_fotos').select('id, url_storage, descripcion, orden, created_at').eq('seccion_id', seccionId).order('orden', { ascending: true }).order('created_at', { ascending: true });
+  if (error) throw error;
+  return data ?? [];
+}
+
+export async function contarFotosSecciones(seccionIds) {
+  if (!seccionIds.length) return {};
+  const { data, error } = await supabase.from('secciones_fotos').select('seccion_id').in('seccion_id', seccionIds);
+  if (error) throw error;
+  const out = {};
+  (data ?? []).forEach((f) => { out[f.seccion_id] = (out[f.seccion_id] ?? 0) + 1; });
+  return out;
+}
+
+export async function addSeccionFoto(seccionId, urlStorage, descripcion = '', orden = 0) {
+  const { data, error } = await supabase.from('secciones_fotos').insert({ seccion_id: seccionId, url_storage: urlStorage, descripcion, orden }).select().single();
+  if (error) throw error;
+  return data;
+}
+
+export async function removeSeccionFoto(foto) {
+  const { error } = await supabase.from('secciones_fotos').delete().eq('id', foto.id);
+  if (error) throw error;
+  try { await removeArchivo(foto.url_storage); } catch (e) { console.error('Archivo no borrado del Storage:', e); }
+}
+
+// Reescribe el orden: la foto elegida pasa a ser la portada (orden 0) y el resto se renumera.
+export async function setOrdenFotosSeccion(idsEnOrden) {
+  for (let i = 0; i < idsEnOrden.length; i += 1) {
+    const { error } = await supabase.from('secciones_fotos').update({ orden: i }).eq('id', idsEnOrden[i]);
+    if (error) throw error;
+  }
 }

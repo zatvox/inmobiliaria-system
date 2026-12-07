@@ -64,6 +64,31 @@
           <button class="tab-btn" data-tab="recibos">Recibos generales</button>
           <button class="tab-btn" data-tab="cuentas">Cuentas de servicio</button>
           <button class="tab-btn" data-tab="calculo">Cálculo</button>
+          <button class="tab-btn" data-tab="control">Control de recibos</button>
+        </div>
+
+        <!-- ============================= CONTROL DE RECIBOS ============================= -->
+        <div class="tab-panel" id="panel-control" style="display:none;">
+          <style>
+            .ctrl-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:14px}
+            .ctrl-card{background:#fff;border:1px solid var(--gray-200,#e5e7eb);border-radius:10px;padding:12px 14px}
+            .ctrl-card.danger{border-left:4px solid #DC2626}.ctrl-card.warn{border-left:4px solid #F59E0B}
+            .ctrl-n{font-size:26px;font-weight:700}.ctrl-t{font-size:13px;color:var(--gray-500,#6b7280)}.ctrl-m{font-size:13px;font-weight:600}
+            .ctrl-h{margin:18px 0 8px;font-size:16px}
+            .ctrl-filtros{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;background:#fff;border:1px solid var(--gray-200,#e5e7eb);border-radius:10px;padding:10px 12px;margin-bottom:10px}
+            .ctrl-flt{display:flex;flex-direction:column;gap:3px;font-size:11px;font-weight:700;color:var(--gray-500,#6b7280);text-transform:uppercase;letter-spacing:.03em}
+            .ctrl-flt select,.ctrl-flt input{font:inherit;font-size:14px;font-weight:400;text-transform:none;letter-spacing:0;color:#111827;padding:7px 10px;border:1px solid var(--gray-300,#d1d5db);border-radius:8px;min-width:170px;background:#fff}
+            .ctrl-resumen{margin:6px 2px 0;font-size:13px;font-weight:600;color:var(--gray-600,#4b5563)}
+            .ctrl-neg{color:#B91C1C;font-weight:600}.ctrl-pos{color:#047857;font-weight:600}
+            .ctrl-tag{font-size:10px;background:#E0E7FF;color:#3730A3;border-radius:6px;padding:1px 6px}
+          </style>
+          <div class="page-header" style="margin-bottom:12px; flex-wrap:wrap; gap:10px; align-items:center;">
+            <label for="control-periodo" style="font-size:13px;">Periodo</label>
+            <input type="month" id="control-periodo" style="max-width:160px;" />
+            <div style="flex:1 0 0; min-width:8px;"></div>
+            <button class="btn btn-tertiary" id="btn-generar-esperados" data-admin-only title="Crea el recibo pendiente del mes para cada servicio interno con monto esperado">⚡ Generar recibos esperados del mes</button>
+          </div>
+          <div id="control-contenido"></div>
         </div>
 
         <!-- ================================ MEDIDORES ================================ -->
@@ -191,6 +216,12 @@
               <label class="checkbox-row" style="flex-direction:row; align-items:center; gap:8px;">
                 <input type="checkbox" id="me-es-general" style="width:auto;" /> Es medidor general de la propiedad (no de una sección específica)
               </label>
+            </div>
+            <div class="form-field full">
+              <label class="checkbox-row" style="flex-direction:row; align-items:center; gap:8px;">
+                <input type="checkbox" id="me-activo" style="width:auto;" checked /> Medidor activo
+              </label>
+              <div class="hint">Desmárcalo si ya no se usa (ej. inquilino que se retiró o medidor retirado): dejará de aparecer en las lecturas pendientes y en el cálculo. El historial se conserva.</div>
             </div>
             <div class="form-field full" id="me-compartido-field">
               <label class="checkbox-row" style="flex-direction:row; align-items:center; gap:8px;">
@@ -390,6 +421,11 @@
               <label for="re-consumo">Consumo total (opcional)</label>
               <input type="number" id="re-consumo" step="0.001" min="0" />
               <div class="hint">Si lo llenas, se calcula el precio unitario automáticamente. <b id="re-precio-calc"></b></div>
+            </div>
+            <div class="form-field">
+              <label for="re-suministro">N° de suministro</label>
+              <input type="text" id="re-suministro" placeholder="Como figura en el recibo" autocomplete="off" />
+              <div class="hint">Se sugiere el de la cuenta o del recibo anterior.</div>
             </div>
             <div class="form-field">
               <label for="re-fecha-venc">Fecha de vencimiento del recibo</label>

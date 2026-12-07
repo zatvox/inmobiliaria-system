@@ -90,6 +90,8 @@
           <button class="tab-btn active" data-tab="servicios">Servicios</button>
           <button class="tab-btn" data-tab="alquiler">Alquiler</button>
           <button class="tab-btn" data-tab="inquilino">Por inquilino</button>
+          <button class="tab-btn" data-tab="prestamos">Préstamos</button>
+          <button class="tab-btn" data-tab="graficos">📈 Gráficos</button>
         </div>
 
         <!-- ============================= SERVICIOS ============================= -->
@@ -201,6 +203,30 @@
           </div>
 
           <div id="reporte-inquilino-resultado"></div>
+        </div>
+
+        <!-- ============================== PRÉSTAMOS ============================== -->
+        <div class="tab-panel" id="panel-prestamos" style="display:none;">
+          <div class="card no-print" style="margin-bottom:16px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap;">
+              <div><div class="card-title">Consolidado de préstamos</div>
+              <p style="color:var(--gray-500); margin:0;">Capital, intereses, lo cobrado, lo que falta y la próxima cuota de cada préstamo, agrupado por prestamista.</p></div>
+              <div class="dl-menu" id="btn-imprimir-reporte-prestamos" style="display:none;"><button type="button" class="btn btn-tertiary dl-toggle">⬇️ Descargar ▾</button><div class="dl-list"><button type="button" data-fmt="pdf">PDF</button><button type="button" data-fmt="png">PNG</button><button type="button" data-fmt="xlsx">XLSX</button></div></div>
+            </div>
+          </div>
+          <div id="panel-prestamos-body"></div>
+        </div>
+
+        <!-- ============================== GRÁFICOS =============================== -->
+        <div class="tab-panel" id="panel-graficos" style="display:none;">
+          <div class="card no-print" style="margin-bottom:16px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap;">
+              <div><div class="card-title">Ingresos vs egresos</div>
+              <p style="color:var(--gray-500); margin:0;">Lo que cobras a inquilinos contra lo que pagas (recibos generales y tributos), por mes, con el año que elijas o todo lo ingresado.</p></div>
+              <div class="dl-menu" id="btn-imprimir-reporte-graficos" style="display:none;"><button type="button" class="btn btn-tertiary dl-toggle">⬇️ Descargar ▾</button><div class="dl-list"><button type="button" data-fmt="pdf">PDF</button><button type="button" data-fmt="png">PNG</button><button type="button" data-fmt="xlsx">XLSX</button></div></div>
+            </div>
+          </div>
+          <div id="panel-graficos-body"></div>
         </div>
       </main>
     </div>

@@ -16,6 +16,7 @@ import {
   getConfiguracionSistema, getPersona,
 } from './supabase-data.js';
 import { enviarImagenWhatsapp, mensajeEstadoCuenta } from './whatsapp.js';
+import { initReportesExtra } from './reportes-extra.js';
 import { qs, qsa, el, formatCurrency, formatDate, showToast, setLoading } from './utils.js';
 
 let html2canvasPromise = null;
@@ -234,6 +235,7 @@ async function main() {
   const periodoActual = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}`;
 
   bindTabs();
+  initReportesExtra({ bindDescarga, getColorAcento });
   document.addEventListener('click', () => qsa('.cols-menu.open').forEach((m) => m.classList.remove('open')));
 
   // --- Servicios ---

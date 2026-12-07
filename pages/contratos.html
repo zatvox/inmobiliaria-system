@@ -363,10 +363,10 @@
             <div class="form-field">
               <label for="pr-tasa">Tasa de interés *</label>
               <div style="display:flex; gap:8px;">
-                <input type="number" id="pr-tasa" step="0.0001" min="0" required style="flex:1; min-width:0;" />
+                <input type="number" id="pr-tasa" step="any" min="0" required style="flex:1; min-width:0;" />
                 <select id="pr-tasa-tipo" style="width:130px;"><option value="mensual">% mensual</option><option value="anual">% anual</option></select>
               </div>
-              <div class="hint" id="pr-tasa-hint">Anual se convierte a mensual dividiendo entre 12.</div>
+              <div class="hint" id="pr-tasa-hint">Admite varios decimales (ej. 0.681818). Anual se convierte a mensual dividiendo entre 12.</div>
             </div>
             <div class="form-field">
               <label for="pr-fecha-desembolso">Fecha de desembolso *</label>

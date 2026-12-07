@@ -16,6 +16,7 @@ import {
   deshacerCalculoServicio, getConfiguracionSistema, listContratosVigentesConServiciosFijos,
 } from './supabase-data.js';
 import { qs, qsa, el, formatCurrency, formatDate, formatNumber, badgeHtml, showToast, openModal, closeModal, validateForm, setLoading, confirmAction } from './utils.js';
+import { renderControl } from './control-recibos.js';
 import { agruparDetalleParaCuadro, buildCuadroConsumoEl, descargarCuadroComoImagen, getColorLineasTabla } from './cuadro-consumo.js';
 
 let activeTab = 'medidores';
@@ -123,6 +124,7 @@ function bindTabs() {
       }
       if (activeTab === 'recibos') { renderPropiedadTabs('#recibo-propiedad-tabs', '#filtro-recibo-propiedad', renderRecibos); await renderRecibos(); }
       if (activeTab === 'cuentas') { renderPropiedadTabs('#cuenta-propiedad-tabs', '#filtro-cuenta-propiedad', renderCuentas); await renderCuentas(); }
+      if (activeTab === 'control') await renderControl();
     });
   });
 }
@@ -216,6 +218,7 @@ function bindMedidores() {
       cuenta_servicio_id: qs('#me-cuenta').value || null,
       fecha_instalacion: qs('#me-fecha-instalacion').value || null,
       notas: qs('#me-notas').value || null,
+      activo: qs('#me-activo').checked,
     };
     if (!esGeneral && !esCompartido && !payload.seccion_id) { showToast('Selecciona una sección, o marca "medidor general" / "medidor compartido".', 'error'); return; }
     if (esGeneral && !payload.propiedad_id) { showToast('Un medidor general necesita una propiedad.', 'error'); return; }
@@ -268,6 +271,7 @@ async function openMedidorModal(medidor = null) {
   qs('#me-propiedad').value = medidor?.propiedad_id ?? '';
   qs('#me-es-general').checked = medidor?.es_general ?? false;
   qs('#me-es-compartido').checked = medidor?.es_compartido ?? false;
+  qs('#me-activo').checked = medidor ? medidor.activo !== false : true;
   qs('#me-tipo-servicio').value = medidor?.tipo_servicio_id ?? '';
   qs('#me-reparto-list').innerHTML = '';
   toggleMedidorDueno();
@@ -477,7 +481,7 @@ async function renderLecturasPendientes(propiedadId, periodo, lecturas, tipoServ
   if (!cont) return;
   if (!propiedadId || !periodo) { cont.style.display = 'none'; cont.innerHTML = ''; return; }
   try {
-    let medidores = await listMedidores({ propiedadId });
+    let medidores = await listMedidores({ propiedadId, soloActivos: true });
     if (tipoServicioId) medidores = medidores.filter((m) => m.tipo_servicio_id === tipoServicioId);
     const medidoresConLectura = new Set(lecturas.map((l) => l.medidor_id));
     const pendientes = medidores.filter((m) => !m.es_general && !medidoresConLectura.has(m.id));
@@ -546,7 +550,9 @@ async function renderLecturasCuadro() {
       listContratosAlquiler({}),
     ]);
     const inquilinoPorSeccion = buildInquilinoPorSeccion(contratos);
-    let medidores = tipoServicioId ? medidoresTodos.filter((m) => m.tipo_servicio_id === tipoServicioId) : medidoresTodos;
+    // Los medidores desactivados solo se ven si tienen lecturas registradas (historial).
+    let medidores = (tipoServicioId ? medidoresTodos.filter((m) => m.tipo_servicio_id === tipoServicioId) : medidoresTodos)
+      .filter((m) => m.activo !== false || lecturas.some((l) => l.medidor_id === m.id));
     if (filtroInquilino) medidores = medidores.filter((m) => medidorCoincideInquilino(m, inquilinoPorSeccion, filtroInquilino));
     if (!medidores.length) {
       cont.innerHTML = '';
@@ -727,7 +733,7 @@ function fillServicioSelect(selector = '#filtro-lectura-servicio') {
 async function fillMedidorSelect() {
   const propiedadId = qs('#filtro-lectura-propiedad')?.value ?? '';
   const tipoServicioId = qs('#filtro-lectura-servicio')?.value ?? '';
-  let medidores = await listMedidores({ propiedadId });
+  let medidores = await listMedidores({ propiedadId, soloActivos: true });
   if (tipoServicioId) medidores = medidores.filter((m) => m.tipo_servicio_id === tipoServicioId);
   const select = qs('#filtro-lectura-medidor');
   if (!select) return;
@@ -747,7 +753,7 @@ async function fillInquilinoSelect() {
   const currentValue = select.value;
   try {
     const [medidores, contratos] = await Promise.all([
-      listMedidores({ propiedadId }),
+      listMedidores({ propiedadId, soloActivos: true }),
       listContratosAlquiler({}),
     ]);
     const inquilinoPorSeccion = buildInquilinoPorSeccion(contratos);
@@ -777,9 +783,9 @@ async function fillLecturaMedidorSelect() {
       listContratosAlquiler({}),
     ]);
     const inquilinoPorSeccion = buildInquilinoPorSeccion(contratos);
-    const medidores = tipoServicioId
+    const medidores = (tipoServicioId
       ? medidoresTodos.filter((m) => m.tipo_servicio_id === tipoServicioId)
-      : medidoresTodos;
+      : medidoresTodos).filter((m) => m.activo !== false || m.id === currentValue);
     sel.innerHTML = '<option value="">Selecciona…</option>';
     medidores.forEach((m) => {
       const opt = el('option', { value: m.id }, medidorLabel(m, { conPropiedad: !propiedadId, inquilinoPorSeccion, incluirServicio: false }));
@@ -1135,6 +1141,7 @@ function bindRecibos() {
         monto_total_recibo: montoTotal,
         consumo_total_recibo: consumoTotal,
         precio_unitario: consumoTotal ? Number((montoTotal / consumoTotal).toFixed(4)) : null,
+        nro_suministro: qs('#re-suministro').value.trim() || null,
         fecha_vencimiento_recibo: qs('#re-fecha-venc').value || null,
         foto_recibo_url: fotoUrl,
         notas: qs('#re-notas').value || null,
@@ -1180,6 +1187,7 @@ async function openReciboModal(recibo = null, preset = null) {
     qs('#re-monto').value = recibo.monto_total_recibo;
     qs('#re-consumo').value = recibo.consumo_total_recibo ?? '';
     qs('#re-fecha-venc').value = recibo.fecha_vencimiento_recibo ?? '';
+    qs('#re-suministro').value = recibo.nro_suministro ?? '';
     qs('#re-notas').value = recibo.notas ?? '';
   } else {
     qs('#re-periodo').value = preset?.periodo ?? periodoActual();
@@ -1209,6 +1217,12 @@ async function actualizarContextoRecibo() {
     const lista = await listRecibosGenerales({ propiedadId, tipoServicioId: tipoId });
     const misma = lista.filter((r) => (r.cuenta_servicio_id ?? '') === cuentaId);
     const prev = misma.find((r) => r.periodo === periodoAnterior(periodo));
+    // Sugerir el n° de suministro (recibo anterior → cualquier recibo previo de la cuenta → nro_cliente de la cuenta)
+    if (!editingId && !qs('#re-suministro').value) {
+      let sug = prev?.nro_suministro || misma.find((r) => r.nro_suministro)?.nro_suministro || '';
+      if (!sug && cuentaId) { try { sug = (await listCuentasServicio({ propiedadId, tipoServicioId: tipoId })).find((c) => c.id === cuentaId)?.nro_cliente || ''; } catch { /* sin sugerencia */ } }
+      if (sug) qs('#re-suministro').value = sug;
+    }
     if (prev) {
       extra += `Mes anterior: <b>${formatCurrency(prev.monto_total_recibo)}</b>${prev.consumo_total_recibo ? ` · consumo ${formatNumber(prev.consumo_total_recibo, 3)}` : ''}`;
       if (!editingId && !qs('#re-fecha-venc').value && prev.fecha_vencimiento_recibo) {
@@ -1509,7 +1523,7 @@ async function cargarDetalleRecibo(recibo, tipoServicio, { estimado = false } = 
     const cuentaId = recibo.cuenta_servicio_id ?? null;
     const [secciones, medidoresPropiedad, contratos] = await Promise.all([
       listSeccionesPorPropiedad(propiedadId),
-      listMedidores({ propiedadId }),
+      listMedidores({ propiedadId, soloActivos: true }), // los desactivados no entran al cálculo ni cuentan como "falta lectura"
       listContratosAlquiler({}),
     ]);
     // Inquilino por sección — un contrato ya puede cubrir varias secciones

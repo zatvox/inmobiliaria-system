@@ -6,7 +6,7 @@ import {
   listPropiedades, getPropiedad, createPropiedad, updatePropiedad, deletePropiedad,
   createSeccion, updateSeccion, deleteSeccion,
   addPropiedadFoto, removePropiedadFoto,
-  listPersonas, getCatalogo, uploadArchivo, getSignedUrl, removeArchivo,
+  listPersonas, getCatalogo, uploadArchivo, getSignedUrl, removeArchivo, contarFotosSecciones,
 } from './supabase-data.js';
 import {
   qs, qsa, el, showToast, openModal, closeModal, validateForm, setLoading,
@@ -274,6 +274,8 @@ function bindTabs() {
 }
 
 /* ================================ SECCIONES ================================== */
+import { abrirFotosSeccion } from './seccion-fotos-ui.js';
+
 function renderSecciones(secciones) {
   const list = qs('#secciones-list');
   list.innerHTML = '';
@@ -301,6 +303,7 @@ function renderSecciones(secciones) {
       el('div', { class: 'seccion-actions' }, [
         flags,
         el('span', { html: badgeHtml(s.estado) }),
+        el('button', { class: 'btn btn-tertiary btn-sm', 'data-seccion-fotos': s.id, title: 'Fotos de la sección (para promocionarla)', onclick: () => abrirFotosSeccion(s, (n) => actualizarContadorFotos(s.id, n)) }, '📷 Fotos'),
         el('button', { class: 'btn btn-tertiary btn-sm', 'data-admin-only': '', onclick: () => openSeccionModal(s) }, 'Editar'),
         el('button', { class: 'btn btn-tertiary btn-sm', 'data-admin-only': '', onclick: () => handleDeleteSeccion(s) }, '🗑️'),
       ]),
@@ -308,6 +311,12 @@ function renderSecciones(secciones) {
     list.append(item);
   });
   if (!isAdminNow()) qsa('[data-admin-only]', list).forEach((n) => n.remove());
+  contarFotosSecciones(secciones.map((x) => x.id)).then((c) => secciones.forEach((x) => actualizarContadorFotos(x.id, c[x.id] ?? 0))).catch(() => {});
+}
+
+function actualizarContadorFotos(seccionId, n) {
+  const b = qs(`[data-seccion-fotos="${seccionId}"]`);
+  if (b) b.textContent = n ? `📷 ${n}` : '📷 Fotos';
 }
 
 function isAdminNow() { return profile?.rol === 'administrador'; }

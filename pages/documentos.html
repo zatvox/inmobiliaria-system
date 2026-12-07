@@ -10,6 +10,26 @@
 <link rel="stylesheet" href="../assets/css/components.css" />
 <link rel="stylesheet" href="../assets/css/responsive.css" />
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  .doc-bar { display:flex; gap:12px; margin-bottom:16px; flex-wrap:wrap; align-items:center; }
+  .doc-crumb { font-size:15px; color:var(--gray-500); }
+  .doc-crumb a { color:#1B3A5C; cursor:pointer; text-decoration:none; font-weight:600; }
+  .doc-crumb a:hover { text-decoration:underline; }
+  .doc-crumb strong { color:var(--gray-800,#1F2937); }
+  .doc-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(210px, 1fr)); gap:14px; }
+  .doc-card { background:#fff; border:1px solid var(--gray-200,#E5E7EB); border-radius:12px; padding:16px; cursor:pointer; text-align:left; font:inherit; display:flex; gap:12px; align-items:center; }
+  .doc-card:hover { border-color:#1B3A5C; box-shadow:0 2px 10px rgba(27,58,92,.12); }
+  .doc-card .ico { font-size:28px; line-height:1; }
+  .doc-card .nom { font-weight:600; font-size:14px; line-height:1.25; }
+  .doc-card .cnt { font-size:12px; color:var(--gray-500,#6B7280); margin-top:2px; }
+  .doc-card.vacia { opacity:.55; }
+  .doc-file { display:flex; align-items:center; gap:10px; min-width:0; }
+  .doc-file .thumb { width:38px; height:38px; border-radius:6px; background:#F3F4F6; display:flex; align-items:center; justify-content:center; font-size:20px; flex:none; overflow:hidden; }
+  .doc-file .thumb img { width:100%; height:100%; object-fit:cover; }
+  .doc-file a { color:inherit; font-weight:600; cursor:pointer; text-decoration:none; word-break:break-all; }
+  .doc-file a:hover { color:#1B3A5C; text-decoration:underline; }
+  .doc-menu { position:relative; display:inline-block; }
+</style>
 </head>
 <body data-page="documentos">
   <div class="app-shell">
@@ -58,18 +78,27 @@
       </header>
 
       <main class="content">
-        <div style="display:flex; gap:12px; margin-bottom:12px; flex-wrap:wrap; align-items:center;">
-          <input type="text" id="search-input" placeholder="Buscar por nombre de archivo o referencia…" style="max-width:320px;" />
-          <select id="filter-categoria" style="max-width:260px;"><option value="">Todas las categorías</option></select>
-          <span id="documentos-total" style="font-size:13px; color:var(--gray-500);"></span>
-          <button class="btn btn-secondary" id="btn-recargar" style="margin-left:auto;">Recargar</button>
+        <div class="doc-bar">
+          <div class="doc-crumb" id="doc-crumb"><strong>Documentos</strong></div>
+          <input type="text" id="search-input" placeholder="Buscar por nombre de archivo…" style="max-width:300px;" />
+          <button class="btn btn-primary" id="btn-subir" data-admin-only style="margin-left:auto;">⬆ Subir documento</button>
         </div>
 
-        <div class="table-wrap">
-          <table class="data-table">
-            <thead><tr><th>Categoría</th><th>Referencia</th><th>Archivo</th><th>Actualizado</th><th></th></tr></thead>
-            <tbody id="documentos-tbody"><tr><td colspan="5"><div class="skeleton" style="height:20px;"></div></td></tr></tbody>
-          </table>
+        <!-- Nivel 1: carpetas (categorías) -->
+        <div id="doc-carpetas" class="doc-grid"></div>
+
+        <!-- Nivel 2: archivos de una carpeta -->
+        <div id="doc-lista" style="display:none;">
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead><tr><th>Archivo</th><th>Vinculado a</th><th>Tamaño</th><th>Subido</th><th></th></tr></thead>
+              <tbody id="documentos-tbody"></tbody>
+            </table>
+          </div>
+          <div style="text-align:center; margin:14px 0;">
+            <span id="documentos-total" style="font-size:13px; color:var(--gray-500); margin-right:12px;"></span>
+            <button class="btn btn-secondary" id="btn-mas" style="display:none;">Cargar más</button>
+          </div>
         </div>
       </main>
     </div>

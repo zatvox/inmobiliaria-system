@@ -166,7 +166,7 @@ export function construirContrato(d) {
   if (!(d.renta > 0)) faltantes.push('Renta mensual');
 
   const f1 = fechaLarga(d.fechaInicio), f2 = d.fechaFin ? fechaLarga(d.fechaFin) : null;
-  const fp = partesFecha(d.fechaFirma) ?? partesFecha(d.fechaInicio);
+  const fp = partesFecha(d.fechaFirma); // la firma es independiente del inicio de vigencia
   const mesFirma = fp ? MESES[fp.m - 1] : '………';
   const anioFirma = fp ? fp.y : '……';
   const diaFirma = partesFecha(d.fechaFirma)?.d ?? '…….';

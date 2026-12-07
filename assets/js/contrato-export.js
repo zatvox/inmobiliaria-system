@@ -21,7 +21,7 @@ const M = {
 /* ================================ VISTA PREVIA =============================== */
 export const CSS_CONTRATO = `
 .ct-page { font-family:${M.fuente}, Helvetica, sans-serif; font-size:${M.cuerpo}pt; line-height:1.18; color:#000; background:#fff; text-align:justify; }
-.ct-page p { margin:0; }
+:where(.ct-page) p { margin:0; }
 .ct-title { text-align:center; font-weight:700; text-decoration:underline; font-size:${M.titulo}pt; margin:0 0 14pt; }
 .ct-heading { font-weight:700; text-decoration:underline; font-size:${M.heading}pt; text-transform:none; margin:11pt 0 5pt; break-after:avoid; page-break-after:avoid; text-align:left; }
 .ct-para { margin:0 0 6pt; }

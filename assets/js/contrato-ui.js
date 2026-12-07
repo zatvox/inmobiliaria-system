@@ -103,6 +103,8 @@ function datosIniciales(c) {
   const out = merge(base, guardado);
   // La garantía pactada manda la del contrato (se edita en el modal Editar contrato).
   out.garantia = { ...out.garantia, monto: Number(contrato.deposito_garantia ?? 0) || '' };
+  // Plazo: siempre parte de las fechas del contrato (fuente de verdad); la firma es aparte.
+  out.periodo = { inicio: contrato.fecha_inicio ?? '', fin: contrato.fecha_fin ?? '' };
   // Servicios: respeta lo guardado pero incorpora tipos nuevos que no estaban.
   const guardados = new Map((guardado.servicios ?? []).map((s) => [s.tipoId, s]));
   out.servicios = base.servicios.map((s) => ({ ...s, ...(guardados.get(s.tipoId) ?? {}) }));
@@ -116,7 +118,7 @@ function datosParaMotor(f, c) {
   return {
     ...f,
     moneda: k.moneda ?? 'PEN',
-    fechaInicio: k.fecha_inicio, fechaFin: k.fecha_fin,
+    fechaInicio: f.periodo?.inicio || k.fecha_inicio, fechaFin: f.periodo ? (f.periodo.fin || null) : k.fecha_fin,
     renta: Number(k.monto_renta ?? 0),
     penalidadDiaria: num(f.penalidadDiaria) ?? 0,
     garantia: { ...f.garantia, monto: num(f.garantia?.monto) ?? 0, abonos: (f.garantia?.abonos ?? []).map((a) => ({ monto: num(a.monto), recibo: a.recibo })) },
@@ -189,15 +191,20 @@ function construirFormulario(f, c) {
   const root = el('div', { class: 'ct-form' });
   const jur = f.inq.juridica;
 
-  root.append(bloque('Documento', 'tipo, uso y firma', [
+  root.append(bloque('Documento', 'tipo y uso', [
     campo('Tipo de contrato', sel('renovacion.es', [['false', 'Contrato nuevo'], ['true', 'Renovación']])),
     campo('Contrato anterior firmado el', inp('renovacion.fechaAnterior', 'date'), { hint: 'Solo si es renovación.' }),
     campo('Uso del inmueble', sel('uso', [['comercial', 'Comercial'], ['vivienda', 'Vivienda']])),
-    campo('Ciudad de firma', inp('ciudad')),
-    campo('Fecha de firma', inp('fechaFirma', 'date'), { hint: 'Vacío = se imprime “a los ……. días”, para completar a mano.' }),
     campo('Aumento mínimo en renovación (%)', inp('aumentoPct', 'number')),
     campo('Banco para depósitos', inp('banco')),
     campo('Renovación automática', sel('renovacionAuto', [['true', 'Sí, renovable automáticamente'], ['false', 'No']])),
+  ]));
+
+  root.append(bloque('Firma y plazo', 'son fechas distintas: la firma es el día que se suscribe; el plazo es la vigencia del alquiler', [
+    campo('Ciudad de firma', inp('ciudad')),
+    campo('Fecha de firma', inp('fechaFirma', 'date'), { hint: 'Vacío = se imprime “a los ……. días”, para completar a mano.' }),
+    campo('Inicio de vigencia', inp('periodo.inicio', 'date'), { hint: 'Se carga del contrato; editarlo aquí solo afecta el documento.' }),
+    campo('Fin de vigencia', inp('periodo.fin', 'date'), { hint: 'Vacío = plazo indeterminado.' }),
   ]));
 
   root.append(bloque('Propietario', 'EL PROPIETARIO', [
@@ -309,7 +316,33 @@ function construirFormulario(f, c) {
       if (['inq.juridica', 'aval.tiene'].includes(path)) montarFormulario();
     });
   });
-  return root;
+
+  // Agrupa los bloques en pestañas internas para no tener un modal larguísimo.
+  const TABS = [
+    ['doc', '📄 Documento', ['Documento', 'Firma y plazo']],
+    ['partes', '👥 Partes', ['Propietario', 'Inquilino', 'Aval']],
+    ['inmueble', '🏠 Inmueble', ['Inmueble']],
+    ['cond', '💰 Condiciones', ['Renta, garantía y penalidad', 'Servicios']],
+    ['otros', '🔑 Llaves y anexos', ['Entrega de llaves', 'Contacto y anexos']],
+  ];
+  const bloques = [...root.children];
+  const tituloDe = (b) => b.querySelector('.ct-bloque-t strong')?.textContent ?? '';
+  const wrap = el('div', { class: 'ct-form' });
+  const barra = el('div', { class: 'ct-tabs', role: 'tablist' });
+  const paneles = TABS.map(([key, , titulos]) => {
+    const p = el('div', { class: 'ct-pane', 'data-tab': key });
+    bloques.filter((b) => titulos.includes(tituloDe(b))).forEach((b) => p.append(b));
+    return p;
+  });
+  const activar = (key) => {
+    ctx.tab = key;
+    barra.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.tab === key));
+    paneles.forEach((p) => { p.hidden = p.dataset.tab !== key; });
+  };
+  TABS.forEach(([key, label]) => barra.append(el('button', { type: 'button', class: 'ct-tab', 'data-tab': key, onclick: () => activar(key) }, label)));
+  wrap.append(barra, ...paneles);
+  activar(TABS.some(([k]) => k === ctx.tab) ? ctx.tab : 'doc');
+  return wrap;
 }
 
 function chkAnexo(k, label, f) {
@@ -324,6 +357,11 @@ export function inyectarEstilos() {
   const s = document.createElement('style');
   s.id = 'ct-estilos';
   s.textContent = `
+    .ct-tabs { display:flex; gap:4px; border-bottom:1px solid var(--gray-200,#E5E7EB); margin-bottom:14px; overflow-x:auto; position:sticky; top:0; background:#fff; z-index:2; }
+    .ct-tab { border:0; background:none; padding:10px 14px; font:inherit; font-size:14px; font-weight:600; color:var(--gray-500,#6B7280); cursor:pointer; border-bottom:3px solid transparent; white-space:nowrap; }
+    .ct-tab:hover { color:var(--gray-800,#1F2937); }
+    .ct-tab.on { color:var(--primary,#1E3A5F); border-bottom-color:var(--primary,#1E3A5F); }
+    .ct-pane[hidden] { display:none; }
     .ct-bloque { border:1px solid var(--gray-200,#E5E7EB); border-radius:10px; padding:12px 14px; margin-bottom:12px; background:#FAFAFB; }
     .ct-bloque-t { margin-bottom:8px; } .ct-bloque-t span { color:var(--gray-500,#6B7280); font-size:12px; }
     .ct-grid { display:grid; grid-template-columns:repeat(12, minmax(0,1fr)); gap:12px 14px; align-items:start; }
