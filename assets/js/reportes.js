@@ -83,16 +83,20 @@ function cargarScript(url, globalName) {
 // pantalla a 780 px de ancho, con tabla al 100 %, letra compacta y texto que
 // puede saltar de línea, de modo que las columnas se ajustan a la hoja en vez
 // de quedar una tabla ancha reducida. El original en pantalla no se toca.
+// Hoja horizontal si el reporte lo pide (data-orient="landscape") o tiene muchas columnas.
+const esHorizontal = (nodo) => nodo.dataset.orient === 'landscape' || (nodo.dataset.orient !== 'portrait' && (nodo.querySelector('table')?.rows[0]?.cells.length ?? 0) >= 8);
+
 async function capturarCanvas(nodo) {
   const html2canvas = await cargarHtml2Canvas();
-  const ANCHO = 780;
+  const ANCHO = esHorizontal(nodo) ? 1120 : 780;
   const wrap = document.createElement('div');
   wrap.style.cssText = `position:fixed; left:-20000px; top:0; width:${ANCHO}px; background:#fff;`;
   const clon = nodo.cloneNode(true);
   clon.querySelectorAll('[data-html2canvas-ignore]').forEach((n) => n.remove());
   clon.style.cssText += `;width:${ANCHO}px; max-width:none; box-sizing:border-box; margin:0; box-shadow:none;`;
   clon.querySelectorAll('.table-wrap').forEach((w) => { w.style.overflow = 'visible'; });
-  clon.querySelectorAll('table').forEach((t) => { t.style.width = '100%'; t.style.minWidth = '0'; t.style.tableLayout = 'auto'; });
+  // Si ajustaste el ancho de columnas a mano (layout fijo), se respetan las proporciones elegidas.
+  clon.querySelectorAll('table').forEach((t) => { t.style.width = '100%'; t.style.minWidth = '0'; t.style.tableLayout = t.dataset.rz === 'fijo' ? 'fixed' : 'auto'; });
   clon.querySelectorAll('th, td').forEach((c) => { c.style.fontSize = '11.5px'; c.style.padding = '7px 6px'; });
   clon.querySelectorAll('th').forEach((c) => { c.style.whiteSpace = 'normal'; });
   wrap.append(clon);
@@ -128,7 +132,7 @@ async function exportarPDF(nodo, nombre) {
   // ancho útil; si además cabe completa en una hoja, se ajusta a una sola. Si
   // es tan larga que quedaría ilegible, se reparte en varias hojas.
   const margen = 24;
-  const pdf = new jspdf.jsPDF({ orientation: 'portrait', unit: 'pt', format: 'a4' });
+  const pdf = new jspdf.jsPDF({ orientation: esHorizontal(nodo) ? 'landscape' : 'portrait', unit: 'pt', format: 'a4' });
   const anchoPag = pdf.internal.pageSize.getWidth() - margen * 2;
   const altoPag = pdf.internal.pageSize.getHeight() - margen * 2;
   const ajustada = Math.min(anchoPag / canvas.width, altoPag / canvas.height);
@@ -218,6 +222,103 @@ function bindDescarga(wrapperId, selectorNodo, nombreFn) {
   }));
 }
 
+/* ===== Columnas redimensionables en todos los reportes ===== */
+// Arrastra el borde derecho de un encabezado para agrandar/achicar la columna; doble clic en el borde la restablece.
+// El ancho se recuerda mientras cambias filtros y se respeta al descargar PDF/PNG.
+const anchosRz = new Map();
+function claveRz(tabla) {
+  return `${tabla.closest('.tab-panel')?.id ?? ''}|${[...(tabla.tHead?.rows[0]?.cells ?? [])].map((c) => c.textContent.trim()).join('/')}`;
+}
+function aplicarAnchos(tabla, anchos) {
+  const ths = [...tabla.tHead.rows[0].cells];
+  tabla.dataset.rz = 'fijo';
+  tabla.style.tableLayout = 'fixed';
+  tabla.style.width = `${anchos.reduce((a, b) => a + b, 0)}px`;
+  tabla.style.maxWidth = 'none';
+  ths.forEach((th, i) => { th.style.width = `${anchos[i]}px`; });
+}
+// Mueve la columna `de` a la posición `a` en todas las filas que tienen una celda por columna
+// (las filas con celdas combinadas, como títulos de grupo, se dejan igual).
+function moverColumna(tabla, de, a) {
+  if (de === a) return;
+  const n = tabla.tHead.rows[0].cells.length;
+  [...tabla.rows].forEach((tr) => {
+    if (tr.cells.length !== n) return;
+    const celda = tr.cells[de];
+    const ref = a > de ? tr.cells[a].nextSibling : tr.cells[a];
+    tr.insertBefore(celda, ref);
+  });
+}
+const ordenRz = new Map(); // clave de reporte → orden de columnas (índices originales)
+function habilitarRedimension(tabla) {
+  if (tabla.dataset.rzListo || !tabla.tHead?.rows[0]) return;
+  tabla.dataset.rzListo = '1';
+  let ths = [...tabla.tHead.rows[0].cells];
+  const clave = claveRz(tabla);
+  ths.forEach((th, i) => { th.dataset.oi = String(i); });
+  const orden = ordenRz.get(clave);
+  if (orden && orden.length === ths.length) {
+    orden.forEach((oi, pos) => { const actual = [...tabla.tHead.rows[0].cells].findIndex((c) => c.dataset.oi === String(oi)); moverColumna(tabla, actual, pos); });
+    ths = [...tabla.tHead.rows[0].cells];
+  }
+  const guardado = anchosRz.get(clave);
+  if (guardado && guardado.length === ths.length) aplicarAnchos(tabla, guardado);
+  // Reordenar columnas arrastrando el encabezado (solo si todas las filas de datos tienen una celda por columna).
+  let origen = -1;
+  ths.forEach((th) => {
+    th.draggable = true;
+    th.addEventListener('dragstart', (e) => { origen = [...tabla.tHead.rows[0].cells].indexOf(th); try { e.dataTransfer.setData('text/plain', String(origen)); e.dataTransfer.effectAllowed = 'move'; } catch { /* sin dataTransfer */ } });
+    th.addEventListener('dragover', (e) => { if (origen >= 0) { e.preventDefault(); th.classList.add('col-drop'); } });
+    th.addEventListener('dragleave', () => th.classList.remove('col-drop'));
+    th.addEventListener('drop', (e) => {
+      e.preventDefault(); th.classList.remove('col-drop');
+      const destino = [...tabla.tHead.rows[0].cells].indexOf(th);
+      if (origen < 0 || destino === origen) { origen = -1; return; }
+      const anchos = tabla.dataset.rz === 'fijo' ? [...tabla.tHead.rows[0].cells].map((c) => parseFloat(c.style.width) || c.getBoundingClientRect().width) : null;
+      moverColumna(tabla, origen, destino);
+      if (anchos) { const [w] = anchos.splice(origen, 1); anchos.splice(destino, 0, w); aplicarAnchos(tabla, anchos); anchosRz.set(clave, anchos); }
+      ordenRz.set(clave, [...tabla.tHead.rows[0].cells].map((c) => Number(c.dataset.oi)));
+      origen = -1;
+    });
+    th.addEventListener('dragend', () => { origen = -1; tabla.querySelectorAll('.col-drop').forEach((c) => c.classList.remove('col-drop')); });
+  });
+  ths.forEach((th, i) => {
+    th.style.position = 'relative';
+    const asa = Object.assign(document.createElement('span'), { className: 'col-rz', title: 'Arrastra para cambiar el ancho · doble clic para restablecer' });
+    asa.setAttribute('data-html2canvas-ignore', 'true');
+    asa.addEventListener('mousedown', (e) => {
+      e.preventDefault(); e.stopPropagation();
+      const actuales = [...tabla.tHead.rows[0].cells].map((c) => Math.round(c.getBoundingClientRect().width));
+      aplicarAnchos(tabla, actuales);
+      const idx = [...tabla.tHead.rows[0].cells].indexOf(th); // posición actual (puede haberse movido)
+      const x0 = e.clientX, w0 = actuales[idx];
+      const mover = (ev) => { const n = [...actuales]; n[idx] = Math.max(40, w0 + ev.clientX - x0); aplicarAnchos(tabla, n); anchosRz.set(clave, n); };
+      const soltar = () => { document.removeEventListener('mousemove', mover); document.removeEventListener('mouseup', soltar); document.body.classList.remove('rz-activo'); };
+      document.body.classList.add('rz-activo');
+      document.addEventListener('mousemove', mover); document.addEventListener('mouseup', soltar);
+    });
+    asa.addEventListener('click', (e) => e.stopPropagation()); // no dispara el ordenar de la columna
+    asa.addEventListener('dblclick', (e) => {
+      e.stopPropagation(); anchosRz.delete(clave);
+      tabla.dataset.rz = ''; tabla.style.tableLayout = ''; tabla.style.width = ''; tabla.style.maxWidth = '';
+      [...tabla.tHead.rows[0].cells].forEach((c) => { c.style.width = ''; });
+    });
+    th.append(asa);
+  });
+}
+function initColumnasRedimensionables() {
+  const css = document.createElement('style');
+  css.textContent = `.col-rz { position:absolute; top:0; right:-3px; width:9px; height:100%; cursor:col-resize; z-index:3; user-select:none; }
+    .col-rz:hover, body.rz-activo .col-rz:hover { background:rgba(37,99,235,.45); }
+    body.rz-activo { cursor:col-resize; user-select:none; }
+    .reporte-imprimible th[draggable=true] { cursor:grab; } .reporte-imprimible th.col-drop { box-shadow:inset 3px 0 0 #F59E0B; }
+    .reporte-imprimible th { overflow:visible; } .reporte-imprimible table[data-rz="fijo"] td { overflow-wrap:anywhere; }`;
+  document.head.append(css);
+  const barrer = () => document.querySelectorAll('.reporte-imprimible table').forEach(habilitarRedimension);
+  let t; new MutationObserver(() => { clearTimeout(t); t = setTimeout(barrer, 80); }).observe(document.querySelector('main') ?? document.body, { childList: true, subtree: true });
+  barrer();
+}
+
 function bindTabs() {
   qsa('.tab-btn[data-tab]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -235,6 +336,7 @@ async function main() {
   const periodoActual = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}`;
 
   bindTabs();
+  initColumnasRedimensionables();
   initReportesExtra({ bindDescarga, getColorAcento });
   document.addEventListener('click', () => qsa('.cols-menu.open').forEach((m) => m.classList.remove('open')));
 

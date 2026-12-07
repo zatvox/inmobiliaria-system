@@ -150,7 +150,7 @@ export async function initVigentes() {
     try {
       const [cRes, pRes] = await Promise.all([
         supabase.from('contratos_alquiler')
-          .select('id, estado, monto_renta, moneda, fecha_inicio, fecha_fin, inquilino:inquilino_id(nombre), seccion:seccion_id(nombre, propiedad:propiedad_id(id, nombre_referencial, distrito)), secciones_contrato:contratos_alquiler_secciones(seccion:seccion_id(nombre))')
+          .select('id, estado, monto_renta, moneda, dia_vencimiento, fecha_inicio, fecha_fin, inquilino:inquilino_id(nombre), seccion:seccion_id(nombre, propiedad:propiedad_id(id, nombre_referencial, distrito)), secciones_contrato:contratos_alquiler_secciones(seccion:seccion_id(nombre))')
           .in('estado', ['vigente', 'por_vencer']),
         supabase.from('secciones').select('id', { count: 'exact', head: true }),
       ]);
@@ -186,16 +186,17 @@ export async function initVigentes() {
       td(c.prop?.nombre_referencial ?? '—'),
       td(c.ubicacion),
       td(fm(c.monto_renta, c.moneda || 'PEN'), 'text-align:right; white-space:nowrap;'),
+      td(c.dia_vencimiento ? String(c.dia_vencimiento) : '—', 'text-align:center; font-weight:800;'), // día exacto de cobro (no un día antes)
       td(dmy(c.fecha_inicio), 'text-align:center; white-space:nowrap;'),
       td(c.fecha_fin ? dmy(c.fecha_fin) : 'Indefinido', 'text-align:center; white-space:nowrap;'),
       td(c.estado === 'por_vencer' ? 'Por vencer' : 'Vigente', 'text-align:center;'),
     ]));
     filas.push(el('tr', { class: 'reporte-total-row', style: 'font-weight:800; background:#fff; border-top:2px solid #1B3A5C;' }, [
       td('Total General', 'font-weight:800;'), td(''), td(''),
-      td(monedas.map((m) => fm(totalPor(m), m)).join(' · '), 'text-align:right; white-space:nowrap; font-weight:800;'), td(''), td(''), td(''),
+      td(monedas.map((m) => fm(totalPor(m), m)).join(' · '), 'text-align:right; white-space:nowrap; font-weight:800;'), td(''), td(''), td(''), td(''),
     ]));
     const th = (t2, st = '') => el('th', { style: `background:#2E75B6; color:#fff; padding:8px 10px; text-align:left; ${st}` }, t2);
-    resultado.append(el('div', { class: 'card reporte-imprimible' }, [
+    resultado.append(el('div', { class: 'card reporte-imprimible', 'data-orient': 'landscape' }, [
       el('div', { style: 'display:flex; justify-content:space-between; gap:20px; flex-wrap:wrap; margin-bottom:14px;' }, [
         el('div', {}, [
           el('div', { style: 'font-size:20px; font-weight:800; color:#1B3A5C;' }, 'CONTROL Y GESTIÓN DE INQUILINOS'),
@@ -212,7 +213,7 @@ export async function initVigentes() {
         ]),
       ]),
       el('div', { class: 'table-wrap' }, [el('table', { class: 'data-table reporte-tabla', style: 'border-collapse:collapse; width:100%;' }, [
-        el('thead', {}, [el('tr', {}, [th('Inquilino'), th('Inmueble'), th('Ubicación'), th('Renta Mensual', 'text-align:right;'), th('Inicio Vigencia', 'text-align:center;'), th('Fin Vigencia', 'text-align:center;'), th('Estado', 'text-align:center;')])]),
+        el('thead', {}, [el('tr', {}, [th('Inquilino'), th('Inmueble'), th('Ubicación'), th('Renta Mensual', 'text-align:right;'), th('Día de cobro', 'text-align:center;'), th('Inicio Vigencia', 'text-align:center;'), th('Fin Vigencia', 'text-align:center;'), th('Estado', 'text-align:center;')])]),
         el('tbody', {}, filas),
       ])]),
     ]));
