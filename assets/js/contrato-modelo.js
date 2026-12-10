@@ -258,12 +258,25 @@ export function construirContrato(d) {
       }
       if (tieneGarantia) {
         const modalidad = d.garantia?.modalidad?.trim() ? ` bajo modalidad ${d.garantia.modalidad.trim()}` : '';
-        out.push({
-          k: 'sub',
-          md: `La garantía acordada${modalidad} asciende a ${B(montoTexto(d.garantia.monto, mon))}${abonos.length ? ' de los cuales EL INQUILINO realizó los siguientes abonos:' : ', la cual será entregada por EL INQUILINO a la firma del presente contrato.'}`,
-        });
+        const planG = (d.garantia?.plan ?? []).filter((x) => Number(x.monto) > 0);
+        const ORD = ['', 'primera', 'segunda', 'tercera', 'cuarta', 'quinta', 'sexta', 'séptima', 'octava', 'novena', 'décima'];
+        if (planG.length) {
+          // Garantía cobrada en cuotas: ingreso con la 1ª renta y el saldo junto con las siguientes mensualidades.
+          out.push({ k: 'sub', md: `La garantía acordada${modalidad} asciende a ${B(montoTexto(d.garantia.monto, mon))}, la cual será abonada por EL INQUILINO de la siguiente forma:` });
+          planG.forEach((g, i) => {
+            const quien = i === 0 ? 'a la firma del presente contrato, junto con la primera mensualidad' : `junto con la ${ORD[i + 1] ?? `${i + 1}ª`} mensualidad${g.fecha ? ` (con vencimiento el ${fechaLarga(g.fecha)})` : ''}`;
+            out.push({ k: 'bullet', level: 0, marker: '-', md: `${B(montoTexto(g.monto, mon))} ${quien}` });
+          });
+          out.push({ k: 'sub', md: `A partir de la ${ORD[planG.length + 1] ?? `${planG.length + 1}ª`} mensualidad, EL INQUILINO abonará únicamente la renta mensual pactada de ${B(montoTexto(d.renta, mon))}.` });
+          if (abonos.length) out.push({ k: 'sub', md: 'Abonos recibidos a la fecha:' });
+        } else {
+          out.push({
+            k: 'sub',
+            md: `La garantía acordada${modalidad} asciende a ${B(montoTexto(d.garantia.monto, mon))}${abonos.length ? ' de los cuales EL INQUILINO realizó los siguientes abonos:' : ', la cual será entregada por EL INQUILINO a la firma del presente contrato.'}`,
+          });
+        }
         abonos.forEach((a) => out.push({ k: 'bullet', level: 0, marker: '-', md: `${B(montoTexto(a.monto, mon))}${a.recibo ? ` según Recibo N° ${a.recibo}` : ''}` }));
-        if (abonos.length) {
+        if (abonos.length && !planG.length) {
           const suma = abonos.reduce((s, a) => s + Number(a.monto), 0);
           const saldo = Math.round((Number(d.garantia.monto) - suma) * 100) / 100;
           out.push({

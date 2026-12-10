@@ -246,6 +246,12 @@ export async function createContratoAlquiler(payload) {
   return data;
 }
 
+/** Crea/actualiza las cuotas de garantía del contrato según su plan (SQL 40). Idempotente. */
+export async function generarCuotasGarantia(contratoId) {
+  const { error } = await supabase.rpc('generar_cuotas_garantia', { p_contrato_id: contratoId });
+  if (error) throw error;
+}
+
 export async function updateContratoAlquiler(id, payload) {
   const { data, error } = await supabase.from('contratos_alquiler').update(payload).eq('id', id).select().single();
   if (error) throw error;
@@ -638,7 +644,7 @@ export async function listCuotas({ origen = '', estado = '', search = '', propie
   // Resolver el "deudor" y referencia segun el origen, en llamadas separadas
   // agrupadas (evita N+1 con joins logicos que Supabase no puede hacer directo
   // porque contrato_id apunta a dos tablas distintas segun el origen).
-  const idsAlquiler = data.filter((c) => (c.origen === 'alquiler' || c.origen === 'mantenimiento') && c.contrato_id).map((c) => c.contrato_id);
+  const idsAlquiler = data.filter((c) => (c.origen === 'alquiler' || c.origen === 'mantenimiento' || c.origen === 'garantia') && c.contrato_id).map((c) => c.contrato_id);
   const idsVenta = data.filter((c) => c.origen === 'venta' && c.contrato_id).map((c) => c.contrato_id);
   const idsDetalle = data.filter((c) => c.origen === 'servicio' && c.calculo_servicio_detalle_id).map((c) => c.calculo_servicio_detalle_id);
   const idsPrestamo = data.filter((c) => c.origen === 'prestamo' && c.contrato_id).map((c) => c.contrato_id);
@@ -675,7 +681,7 @@ export async function listCuotas({ origen = '', estado = '', search = '', propie
 
   const enriched = data.map((c) => {
     let deudor = '—', referencia = '—', propId = null, tipoServId = null, telefono = null, propiedadNombre = '—';
-    if (c.origen === 'alquiler' || c.origen === 'mantenimiento') {
+    if (c.origen === 'alquiler' || c.origen === 'mantenimiento' || c.origen === 'garantia') {
       const a = mapAlquiler.get(c.contrato_id);
       deudor = a?.inquilino?.nombre ?? '—';
       telefono = a?.inquilino?.telefono ?? null;
@@ -1621,7 +1627,7 @@ export async function getDatosCuotaDocumento(cuotaId) {
       prestamo: { ...p, ...(cron ?? {}) },
     };
   }
-  if (cuota.origen === 'alquiler' || cuota.origen === 'mantenimiento') {
+  if (cuota.origen === 'alquiler' || cuota.origen === 'mantenimiento' || cuota.origen === 'garantia') {
     ({ data: contrato } = await supabase.from('contratos_alquiler').select(selContrato).eq('id', cuota.contrato_id).single());
   } else if (cuota.origen === 'servicio') {
     ({ data: detalle } = await supabase.from('calculo_servicios_detalle')

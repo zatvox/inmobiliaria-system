@@ -46,7 +46,7 @@ function numeroALetras(monto, moneda = 'PEN') {
 
 const COLORES_SERIE = { ALQ: '#1D4ED8', SAGUA: '#0891B2', SLUZ: '#D97706' };
 // Misma regla que el SQL: alquiler = 'ALQ'; servicio = 'S' + nombre sin tildes/espacios (máx. 6).
-export const claveTipoCuota = (origen, nombreServicio = '') => (origen === 'prestamo' ? 'PRES' : origen === 'mantenimiento' ? 'MANT' : origen === 'servicio'
+export const claveTipoCuota = (origen, nombreServicio = '') => (origen === 'prestamo' ? 'PRES' : origen === 'garantia' ? 'GAR' : origen === 'mantenimiento' ? 'MANT' : origen === 'servicio'
   ? 'S' + nombreServicio.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z]/g, '').toUpperCase().slice(0, 6)
   : 'ALQ');
 const cargarTipos = async () => {
@@ -86,11 +86,13 @@ function htmlCuotaBloque(d) {
   const tipoServ = detalle?.calculo_periodo?.tipo_servicio?.nombre ?? '';
   const esMant = cuota.origen === 'mantenimiento';
   const esPres = cuota.origen === 'prestamo';
-  const concepto = cuota.concepto || (esServicio ? `Servicio de ${tipoServ}` : (esMant ? 'Mantenimiento' : (esPres ? 'Cuota de préstamo' : 'Renta mensual')));
+  const esGar = cuota.origen === 'garantia';
+  const concepto = cuota.concepto || (esServicio ? `Servicio de ${tipoServ}` : (esMant ? 'Mantenimiento' : (esPres ? 'Cuota de préstamo' : (esGar ? 'Garantía' : 'Renta mensual'))));
   // Periodo que cubre: alquiler = del día de vencimiento al mismo día del mes siguiente; servicio = mes del consumo.
   const periodo = esServicio
     ? periodoLargo(detalle?.calculo_periodo?.periodo)
     : esMant ? 'Cuota única'
+    : esGar ? `Garantía · vence ${dmy(cuota.fecha_vencimiento)}`
     : esPres ? `Cuota ${cuota.numero_cuota ?? ''}${d.prestamo?.n_cuotas ? ` de ${d.prestamo.n_cuotas}` : ''}`
     : `${dmy(cuota.fecha_vencimiento)} al ${sumarMes(cuota.fecha_vencimiento)}`;
   const importe = Number(cuota.monto) + Number(cuota.mora_aplicada || 0);

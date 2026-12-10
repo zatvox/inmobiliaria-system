@@ -58,6 +58,7 @@
         <a class="nav-link" data-page="gastos" href="gastos.html"><span class="nav-icon">🧰</span> Gastos y Mantenimiento</a>
         <div class="nav-section-title">Comercial</div>
         <a class="nav-link" data-page="oportunidades" href="oportunidades.html"><span class="nav-icon">🎯</span> Oportunidades</a>
+        <a class="nav-link" data-page="interesados" href="interesados.html"><span class="nav-icon">🙋</span> Interesados</a>
         <a class="nav-link" data-page="documentos" href="documentos.html"><span class="nav-icon">📁</span> Documentos</a>
         <a class="nav-link" data-page="reportes" href="reportes.html"><span class="nav-icon">📊</span> Reportes</a>
         <div class="nav-section-title">Sistema</div>
@@ -177,9 +178,35 @@
               <input type="number" id="al-dia-venc" min="1" max="31" required />
               <div class="error-msg">Ingresa un día entre 1 y 31.</div>
             </div>
-            <div class="form-field">
-              <label for="al-deposito">Depósito de garantía</label>
-              <input type="number" id="al-deposito" step="0.01" min="0" />
+            <div class="form-field full" id="al-garantia-box" style="border:1px solid var(--gray-200); border-radius:10px; padding:12px 14px; background:#FAFAFB;">
+              <label style="font-weight:700;">Garantía</label>
+              <div class="hint" style="margin-bottom:8px;">Por defecto 1 garantía = 1 mensualidad (editable si se negoció otro monto). La garantía se cobra al ingreso y, si quieres, el saldo se reparte en cuotas junto con las siguientes mensualidades.</div>
+              <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px 14px;">
+                <div class="form-field" style="margin:0;">
+                  <label for="al-gar-n">N° de garantías</label>
+                  <input type="number" id="al-gar-n" min="0" step="0.5" placeholder="1" />
+                  <div class="hint">2 = “2x1”</div>
+                </div>
+                <div class="form-field" style="margin:0;">
+                  <label for="al-deposito">Garantía total (monto)</label>
+                  <input type="number" id="al-deposito" step="0.01" min="0" />
+                  <div class="hint">N° × mensualidad; editable.</div>
+                </div>
+                <div class="form-field" style="margin:0;">
+                  <label for="al-gar-ingreso">Se cobra al ingreso</label>
+                  <input type="number" id="al-gar-ingreso" step="0.01" min="0" placeholder="1 mensualidad" />
+                  <div class="hint">Junto con la 1ª renta.</div>
+                </div>
+                <div class="form-field" style="margin:0;">
+                  <label for="al-gar-k">Saldo en cuotas</label>
+                  <input type="number" id="al-gar-k" min="0" step="1" placeholder="2" />
+                  <div class="hint">Con la 2ª, 3ª… renta.</div>
+                </div>
+              </div>
+              <label class="checkbox-row" style="flex-direction:row; align-items:center; gap:8px; margin-top:10px;">
+                <input type="checkbox" id="al-gar-plan" style="width:auto;" /> Generar las cuotas de garantía en Cobranzas
+              </label>
+              <div id="al-gar-preview" style="margin-top:8px; font-size:13px; color:var(--gray-700); line-height:1.5;"></div>
             </div>
             <div class="form-field">
               <label for="al-ocupantes">N° de ocupantes</label>

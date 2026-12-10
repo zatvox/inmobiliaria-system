@@ -22,7 +22,7 @@ let cuotasCache = [];
 let propiedadesCache = [];
 let tiposServicioCache = [];
 
-const ORIGEN_LABELS = { alquiler: 'Alquiler', venta: 'Venta', servicio: 'Servicio', mantenimiento: 'Mantenimiento', prestamo: 'Préstamo' };
+const ORIGEN_LABELS = { alquiler: 'Alquiler', venta: 'Venta', servicio: 'Servicio', mantenimiento: 'Mantenimiento', prestamo: 'Préstamo', garantia: 'Garantía' };
 
 // Quita el nombre del inmueble del inicio de la referencia (solo visual).
 function refSinInmueble(ref) {
@@ -202,7 +202,7 @@ function renderRow(c) {
         const items = [{ icon: '👁️', label: 'Ver detalle', fn: () => openDetalleModal(c.id) }];
         if (c.origen !== 'venta' && c.estado !== 'anulada') items.push({ icon: '📄', label: c.nro_cobro ? 'PDF (reimprimir)' : 'PDF', fn: () => abrirPdfCuota(c, refresh) });
         if (c.origen === 'servicio') items.push({ icon: '📷', label: 'Descargar cuadro', fn: () => descargarCuadroCuota(c, botonStub()) });
-        if (c.origen === 'servicio' || c.origen === 'alquiler') items.push({ icon: '📲', label: 'Enviar por WhatsApp', fn: () => enviarCuotaWhatsapp(c) });
+        if (c.origen === 'servicio' || c.origen === 'alquiler' || c.origen === 'garantia') items.push({ icon: '📲', label: 'Enviar por WhatsApp', fn: () => enviarCuotaWhatsapp(c) });
         if (c.origen === 'servicio' && isAdmin(profile)) items.push({ sep: true }, { icon: '🗑️', label: 'Eliminar', peligro: true, fn: () => eliminarCuota(c, botonStub()) });
         abrirMenuFila(evt.currentTarget, items);
       } }, '⋮'),

@@ -10,7 +10,7 @@ import {
   listContratosVenta, getContratoVenta, createContratoVenta, updateContratoVenta,
   listSeccionesDisponibles, listPersonas, createComisionAgente,
   listTiposServicio, guardarServiciosFijosContrato, planSincronizarMontoFijoServicios, aplicarSincronizacionMontoFijoServicios, guardarSeccionesContrato,
-  listCuotasAlquilerPendientes, actualizarMontoCuotasAlquilerPendientes,
+  listCuotasAlquilerPendientes, actualizarMontoCuotasAlquilerPendientes, generarCuotasGarantia,
   planCronogramaAlquiler, aplicarCronogramaAlquiler,
   listPrestamos, getPrestamo, savePrestamo, cronogramaBloqueado,
 } from './supabase-data.js';
@@ -522,8 +522,21 @@ async function openAlquilerModal(contrato = null) {
     estadoField.style.display = 'none';
     comisionField.style.display = 'block';
     agregarFilaSeccion({ fechaInicio: '', existente: false });
+    // Contrato nuevo: 1 garantía = 1 mensualidad (se recalcula sola con la renta), plan de cuotas activado.
+    qs('#al-deposito').dataset.auto = '1';
+    qs('#al-gar-n').value = '1'; qs('#al-gar-ingreso').value = ''; qs('#al-gar-k').value = '2'; qs('#al-gar-plan').checked = true;
   }
   actualizarTotalRenta();
+  if (contrato) {
+    // Contrato existente: se muestra lo guardado; el plan de cuotas solo está activo si ya se había generado.
+    const dep = qs('#al-deposito'); const renta = Number(qs('#al-monto').value) || 0;
+    dep.dataset.auto = '';
+    qs('#al-gar-n').value = renta && dep.value !== '' ? String(Math.round((Number(dep.value) / renta) * 100) / 100) : '';
+    qs('#al-gar-ingreso').value = contrato.garantia_monto_ingreso ?? '';
+    qs('#al-gar-k').value = contrato.garantia_cuotas_resto ?? 2;
+    qs('#al-gar-plan').checked = !!contrato.garantia_plan;
+    actualizarGarantiaUI();
+  }
   docBase = contrato?.datos_contrato && typeof contrato.datos_contrato === 'object' ? JSON.parse(JSON.stringify(contrato.datos_contrato)) : {};
   llenarCamposDoc();
   poblarContratosPrevios();
@@ -649,6 +662,13 @@ async function guardarConFallbackDatos(fn, payload) {
   try {
     return await fn(payload);
   } catch (err) {
+    // Sin SQL 40 (columnas de garantía): se guarda el contrato sin el plan y se avisa.
+    if (/garantia_(plan|n|monto_ingreso|cuotas_resto)/.test(err?.message ?? '')) {
+      const { garantia_plan: _a, garantia_n: _b, garantia_monto_ingreso: _c, garantia_cuotas_resto: _d, ...sinGarantia } = payload;
+      const res = await guardarConFallbackDatos(fn, sinGarantia);
+      showToast('Contrato guardado SIN cuotas de garantía: ejecuta el SQL 40 (assets/sql/40_migrations-garantia-cuotas.sql) en Supabase.', 'warning', 9000);
+      return res;
+    }
     if (payload.datos_contrato && /datos_contrato/.test(err?.message ?? '')) {
       const { datos_contrato: _omitido, ...sinDatos } = payload;
       const res = await fn(sinDatos);
@@ -663,6 +683,65 @@ async function guardarConFallbackDatos(fn, payload) {
 function actualizarTotalRenta() {
   const total = qsa('#al-secciones-list > div').reduce((acc, row) => acc + (Number(row.querySelector('.sec-monto')?.value) || 0), 0);
   qs('#al-monto').value = total ? String(Math.round(total * 100) / 100) : '';
+  // Si la garantía total sigue "automática" (N° × mensualidad), se recalcula con la nueva renta.
+  const dep = qs('#al-deposito');
+  if (dep && dep.dataset.auto === '1') { const n = Number(qs('#al-gar-n').value) || 0; dep.value = total && n ? String(Math.round(n * total * 100) / 100) : ''; }
+  actualizarGarantiaUI();
+}
+
+/* ---------- Plan de garantía: N° de garantías → total → ingreso + cuotas del saldo ---------- */
+const r2g = (n) => Math.round((Number(n) || 0) * 100) / 100;
+function leerPlanGarantia() {
+  const renta = Number(qs('#al-monto').value) || 0;
+  const total = r2g(qs('#al-deposito').value);
+  const ingRaw = qs('#al-gar-ingreso').value;
+  let ing = Math.min(ingRaw === '' ? renta : Number(ingRaw), total);
+  let k = qs('#al-gar-k').value === '' ? 2 : Math.max(0, Math.floor(Number(qs('#al-gar-k').value)));
+  let resto = r2g(total - ing);
+  if (resto <= 0.004) { k = 0; ing = total; resto = 0; } else if (k === 0) k = 1;
+  const cuotas = [];
+  let acum = 0;
+  for (let j = 1; j <= k; j += 1) { const m = j === k ? r2g(resto - acum) : r2g(resto / k); acum += m; cuotas.push(m); }
+  return { renta, total, ing, resto, k, cuotas };
+}
+// Misma regla que la BD: 1ª fecha de pago = primer "día de vencimiento" >= fecha de inicio.
+function fechasPago(n) {
+  const ini = qs('#al-fecha-inicio').value, dia = Number(qs('#al-dia-venc').value);
+  if (!ini || !dia) return [];
+  const [y, m] = ini.split('-').map(Number);
+  let d = new Date(y, m - 1, dia);
+  if (d < new Date(`${ini}T00:00:00`)) d = new Date(y, m, dia);
+  return Array.from({ length: n }, (_, i) => { const x = new Date(d.getFullYear(), d.getMonth() + i, d.getDate()); return `${String(x.getDate()).padStart(2, '0')}/${String(x.getMonth() + 1).padStart(2, '0')}/${x.getFullYear()}`; });
+}
+function actualizarGarantiaUI() {
+  const box = qs('#al-gar-preview'); if (!box) return;
+  const p = leerPlanGarantia();
+  const plan = qs('#al-gar-plan').checked;
+  qs('#al-gar-ingreso').placeholder = p.renta ? `${formatCurrency(p.renta)} (1 mensualidad)` : '1 mensualidad';
+  if (!p.total) { box.textContent = 'Sin garantía.'; return; }
+  if (!plan) { box.textContent = `Garantía pactada: ${formatCurrency(p.total)}. No se generarán cuotas de garantía (solo queda registrada en el contrato).`; return; }
+  const f = fechasPago(2 + p.k);
+  const filas = [`Mes 1${f[0] ? ` (${f[0]})` : ''}: renta ${formatCurrency(p.renta)} + garantía ${formatCurrency(p.ing)} = <b>${formatCurrency(p.renta + p.ing)}</b>`];
+  p.cuotas.forEach((m, i) => filas.push(`Mes ${i + 2}${f[i + 1] ? ` (${f[i + 1]})` : ''}: renta ${formatCurrency(p.renta)} + garantía ${formatCurrency(m)} = <b>${formatCurrency(p.renta + m)}</b>`));
+  filas.push(`Desde el mes ${p.k + 2}${f[p.k + 1] ? ` (${f[p.k + 1]})` : ''}: solo la renta, <b>${formatCurrency(p.renta)}</b>`);
+  box.innerHTML = `<div style="font-weight:600; margin-bottom:2px;">Cobro total de garantía: ${formatCurrency(p.total)}</div>${filas.join('<br>')}`;
+}
+function enlazarGarantiaUI() {
+  const dep = qs('#al-deposito'), n = qs('#al-gar-n');
+  n?.addEventListener('input', () => {
+    dep.dataset.auto = '1';
+    const renta = Number(qs('#al-monto').value) || 0;
+    if (renta && n.value !== '') dep.value = String(r2g(Number(n.value) * renta));
+    actualizarGarantiaUI();
+  });
+  dep?.addEventListener('input', () => {
+    dep.dataset.auto = '';
+    const renta = Number(qs('#al-monto').value) || 0;
+    if (renta && dep.value !== '') n.value = String(Math.round((Number(dep.value) / renta) * 100) / 100);
+    actualizarGarantiaUI();
+  });
+  ['#al-gar-ingreso', '#al-gar-k', '#al-gar-plan', '#al-fecha-inicio', '#al-dia-venc'].forEach((s) => qs(s)?.addEventListener('input', actualizarGarantiaUI));
+  qs('#al-gar-plan')?.addEventListener('change', actualizarGarantiaUI);
 }
 
 function leerFilasSecciones() {
@@ -753,6 +832,7 @@ function bindFormAlquiler() {
   qs('#al-doc-prev')?.addEventListener('change', (e) => prellenarDesdeAnterior(e.target.value));
   qs('#al-inquilino')?.addEventListener('change', () => { actualizarVisibilidadDoc(); poblarContratosPrevios(); });
   qs('#al-deposito')?.addEventListener('input', resumenAbonosDoc);
+  enlazarGarantiaUI();
   const form = qs('#form-alquiler');
   form.addEventListener('submit', async (evt) => {
     evt.preventDefault();
@@ -878,6 +958,10 @@ function bindFormAlquiler() {
       fecha_inicio: qs('#al-fecha-inicio').value,
       fecha_fin: qs('#al-fecha-fin').value || null,
       deposito_garantia: qs('#al-deposito').value ? Number(qs('#al-deposito').value) : null,
+      garantia_plan: qs('#al-gar-plan').checked && Number(qs('#al-deposito').value) > 0,
+      garantia_n: Number(qs('#al-gar-n').value) || 1,
+      garantia_monto_ingreso: qs('#al-gar-ingreso').value !== '' ? Number(qs('#al-gar-ingreso').value) : null,
+      garantia_cuotas_resto: qs('#al-gar-k').value !== '' ? Math.max(0, Math.floor(Number(qs('#al-gar-k').value))) : 2,
       renovacion_automatica: qs('#al-renovacion').checked,
       notas: qs('#al-notas').value || null,
       n_ocupantes: qs('#al-ocupantes').value ? Number(qs('#al-ocupantes').value) : null,
@@ -954,6 +1038,17 @@ function bindFormAlquiler() {
         contrato = await guardarConFallbackDatos((pl) => createContratoAlquiler({ ...pl, estado: 'vigente' }), payload);
         showToast('Contrato creado. Las cuotas mensuales se generaron automáticamente.', 'success');
         await maybeCrearComision('alquiler', contrato.id, payload.agente_id);
+      }
+      // Cuotas de garantía (ingreso + saldo en cuotas junto a las siguientes rentas). Idempotente:
+      // solo crea/actualiza las que no tienen pagos.
+      if (payload.garantia_plan) {
+        try {
+          await generarCuotasGarantia(contrato.id);
+          showToast('Cuotas de garantía generadas en Cobranzas.', 'success');
+        } catch (err) {
+          console.error(err);
+          showToast('No se pudieron generar las cuotas de garantía (¿ejecutaste el SQL 40?).', 'warning', 7000);
+        }
       }
       try {
         await guardarSeccionesContrato(contrato.id, seccionesParaGuardar);

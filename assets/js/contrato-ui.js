@@ -39,6 +39,8 @@ const merge = (base, extra) => {
 async function cargarContexto(contratoId) {
   const contrato = await getContratoAlquiler(contratoId);
   const seccionIds = [...new Set([contrato.seccion_id, ...(contrato.secciones_contrato ?? []).map((s) => s.seccion_id)].filter(Boolean))];
+  // Cuotas de garantía del contrato (SQL 40): ingreso + saldo en cuotas; alimentan la cláusula de garantía.
+  const garRes = await supabase.from('cuotas').select('numero_cuota, monto, fecha_vencimiento').eq('origen', 'garantia').eq('contrato_id', contratoId).neq('estado', 'anulada').order('fecha_vencimiento');
   const [propRes, inqRes, avalRes, secRes, tipos, fotosSec] = await Promise.all([
     supabase.from('propiedades').select(`id, nombre_referencial, direccion, distrito, partida_registral, propietario:propietario_id(${PERSONA_COLS})`).eq('id', contrato.seccion?.propiedad_id).maybeSingle(),
     supabase.from('personas').select(PERSONA_COLS).eq('id', contrato.inquilino_id).maybeSingle(),
@@ -50,6 +52,7 @@ async function cargarContexto(contratoId) {
   return {
     contrato,
     propiedad: propRes.data, inquilino: inqRes.data, aval: avalRes.data,
+    garantiaCuotas: garRes.error ? [] : (garRes.data ?? []),
     secciones: secRes.data ?? [], tipos, fotosPaths: (fotosSec.data ?? []).map((f) => f.url_storage),
   };
 }
@@ -121,7 +124,12 @@ function datosParaMotor(f, c) {
     fechaInicio: f.periodo?.inicio || k.fecha_inicio, fechaFin: f.periodo ? (f.periodo.fin || null) : k.fecha_fin,
     renta: Number(k.monto_renta ?? 0),
     penalidadDiaria: num(f.penalidadDiaria) ?? 0,
-    garantia: { ...f.garantia, monto: num(f.garantia?.monto) ?? 0, abonos: (f.garantia?.abonos ?? []).map((a) => ({ monto: num(a.monto), recibo: a.recibo })) },
+    garantia: {
+      ...f.garantia, monto: num(f.garantia?.monto) ?? 0, abonos: (f.garantia?.abonos ?? []).map((a) => ({ monto: num(a.monto), recibo: a.recibo })),
+      // Cronograma real de la garantía (si el contrato tiene el plan de cuotas) y modalidad "2x1" por defecto.
+      plan: k.garantia_plan ? (c.garantiaCuotas ?? []).map((g) => ({ monto: Number(g.monto), fecha: g.fecha_vencimiento })) : [],
+      modalidad: f.garantia?.modalidad || (k.garantia_plan ? `${Number(k.garantia_n) || 1}x1` : ''),
+    },
     inmueble: { ...f.inmueble, areaTotal: num(f.inmueble?.areaTotal), lineas: Array.isArray(f.inmueble?.lineas) ? f.inmueble.lineas : String(f.inmueble?.lineas ?? '').split('\n').map((x) => x.trim()).filter(Boolean) },
     servicios: (f.servicios ?? []).map((s) => ({ ...s, monto: num(s.monto) ?? 0 })),
     llaves: { ...f.llaves, costoReposicion: num(f.llaves?.costoReposicion) ?? 6, items: (f.llaves?.items ?? []).map((l) => ({ desc: l.desc, cant: num(l.cant) ?? 1 })) },
