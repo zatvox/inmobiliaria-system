@@ -71,11 +71,22 @@
         </div>
         <div style="display:flex; gap:12px; margin-bottom:16px; flex-wrap:wrap;">
           <input type="text" id="search-input" placeholder="Buscar nombre, celular, zona…" style="max-width:320px;" />
-          <select id="filter-estado" style="max-width:200px;"><option value="">Todos</option><option value="nuevo">Nuevo</option><option value="contactado">Contactado</option><option value="visita">Visita</option><option value="descartado">Descartado</option><option value="cerrado">Cerrado</option></select>
+          <select id="filter-distrito" style="max-width:220px;"><option value="">Todos los distritos</option></select>
+          <select id="filter-estado" style="max-width:200px;"><option value="">Todos los estados</option><option value="nuevo">Nuevo</option><option value="contactado">Contactado</option><option value="visita">Visita</option><option value="descartado">Descartado</option><option value="cerrado">Cerrado</option></select>
           <span id="resumen" style="align-self:center; color:var(--gray-500); font-size:13px;"></span>
         </div>
-        <div class="table-wrap"><table class="table" id="tabla">
-          <thead><tr><th>Fecha</th><th>Interesado</th><th>Busca</th><th>Presupuesto</th><th>Personas</th><th>Zona / mudanza</th><th>Estado</th><th></th></tr></thead>
+        <div class="table-wrap"><table class="data-table" id="tabla">
+          <thead><tr>
+            <th class="n">Fecha</th>
+            <th>Interesado</th>
+            <th>Busca</th>
+            <th class="n" style="text-align:right;">Presupuesto</th>
+            <th style="text-align:center;">Personas</th>
+            <th>Distrito / zona</th>
+            <th class="n">Mudanza</th>
+            <th class="n">Estado</th>
+            <th class="n"></th>
+          </tr></thead>
           <tbody id="tbody"></tbody></table></div>
       </main>
     </div>

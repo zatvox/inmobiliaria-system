@@ -1,6 +1,10 @@
 /**
  * busco-inmueble.js — Formulario PÚBLICO de interesados (sin login).
- * Solo usa 3 RPC (public_*): no lee tablas. Ver assets/sql/41_*.sql
+ * Solo usa RPC public_*: no lee tablas. Ver assets/sql/41_*.sql y 42_*.sql
+ *
+ * Distrito: se elige de una lista (catálogo) con buscador en vivo, para que el
+ * filtro de resultados no dependa de cómo lo escriba el interesado. Si su
+ * distrito no está, puede agregarlo a mano como "extra".
  */
 import { supabase } from './supabase-client.js';
 
@@ -8,6 +12,21 @@ const $ = (s) => document.querySelector(s);
 const val = {};
 let paso = 1;
 const TOTAL = 4;
+
+const norm = (s) => String(s ?? '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+
+// Respaldo: 43 distritos de Lima Metropolitana (mismos del SQL 06). Se usa si
+// la RPC public_distritos() aún no existe, para que el formulario nunca quede
+// sin lista.
+const DISTRITOS_BASE = ['Ancón', 'Ate', 'Barranco', 'Breña', 'Carabayllo', 'Chaclacayo', 'Chorrillos', 'Cieneguilla', 'Comas', 'El Agustino', 'Independencia', 'Jesús María', 'La Molina', 'La Victoria', 'Lima (Cercado)', 'Lince', 'Los Olivos', 'Lurigancho (Chosica)', 'Lurín', 'Magdalena del Mar', 'Miraflores', 'Pachacámac', 'Pucusana', 'Pueblo Libre', 'Puente Piedra', 'Punta Hermosa', 'Punta Negra', 'Rímac', 'San Bartolo', 'San Borja', 'San Isidro', 'San Juan de Lurigancho', 'San Juan de Miraflores', 'San Luis', 'San Martín de Porres', 'San Miguel', 'Santa Anita', 'Santa María del Mar', 'Santa Rosa', 'Santiago de Surco', 'Surquillo', 'Villa El Salvador', 'Villa María del Triunfo'];
+let DISTRITOS = DISTRITOS_BASE;
+
+(async () => {
+  try {
+    const { data } = await supabase.rpc('public_distritos');
+    if (Array.isArray(data) && data.length) DISTRITOS = data;
+  } catch { /* se queda con la lista base */ }
+})();
 
 // chips (mascotas, tipo, uso)
 document.querySelectorAll('.chips').forEach((g) => {
@@ -19,6 +38,70 @@ document.querySelectorAll('.chips').forEach((g) => {
     if (g.dataset.group === 'mascotas') $('#wrap-masc').classList.toggle('hide', b.dataset.v !== 'true');
     if (g.dataset.group === 'uso') $('#wrap-rubro').classList.toggle('hide', b.dataset.v !== 'negocio');
   });
+});
+
+// ---------------------------------------------------------------------------
+// Combobox de distrito: filtra en vivo y permite agregar uno que no esté
+// ---------------------------------------------------------------------------
+const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const inp = $('#distrito_q');
+const lista = $('#distrito_list');
+let marcado = -1;
+
+function opciones() {
+  const q = norm(inp.value.trim());
+  const hit = DISTRITOS.filter((d) => norm(d).includes(q)).slice(0, 60);
+  const exacto = DISTRITOS.some((d) => norm(d) === q);
+  const ops = hit.map((d) => ({ v: d, nuevo: false }));
+  if (q.length >= 3 && !exacto) ops.push({ v: inp.value.trim(), nuevo: true });
+  return ops;
+}
+
+function pintarLista() {
+  const ops = opciones();
+  marcado = ops.length ? 0 : -1;
+  lista.innerHTML = ops.length
+    ? ops.map((o, i) => `<div class="combo-op${o.nuevo ? ' nuevo' : ''}${i === 0 ? ' sel' : ''}" role="option" data-v="${esc(o.v)}">${o.nuevo ? `➕ Usar “${esc(o.v)}”` : esc(o.v)}</div>`).join('')
+    : '<div class="combo-vacio">Escribe al menos 3 letras para agregarlo.</div>';
+  lista.hidden = false;
+  inp.setAttribute('aria-expanded', 'true');
+}
+
+function cerrarLista() { lista.hidden = true; inp.setAttribute('aria-expanded', 'false'); }
+
+function elegir(d) {
+  val.distrito = d;
+  cerrarLista();
+  inp.closest('.combo').classList.add('hide');
+  $('#distrito_sel').innerHTML = `<span class="elegido">📍 ${esc(d)} <button type="button" id="distrito_x" aria-label="Cambiar distrito">✕</button></span>`;
+  $('#distrito_x').onclick = () => {
+    val.distrito = null;
+    $('#distrito_sel').innerHTML = '';
+    inp.closest('.combo').classList.remove('hide');
+    inp.value = ''; inp.focus();
+  };
+  $('#err').textContent = '';
+}
+
+inp.addEventListener('input', pintarLista);
+inp.addEventListener('focus', pintarLista);
+inp.addEventListener('blur', () => setTimeout(cerrarLista, 150));
+inp.addEventListener('keydown', (e) => {
+  const ops = [...lista.querySelectorAll('.combo-op')];
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    if (!ops.length) return;
+    marcado = (marcado + (e.key === 'ArrowDown' ? 1 : -1) + ops.length) % ops.length;
+    ops.forEach((o, i) => o.classList.toggle('sel', i === marcado));
+    ops[marcado].scrollIntoView({ block: 'nearest' });
+  } else if (e.key === 'Enter') {
+    e.preventDefault();
+    if (ops[marcado]) elegir(ops[marcado].dataset.v);
+  } else if (e.key === 'Escape') cerrarLista();
+});
+lista.addEventListener('mousedown', (e) => {
+  const o = e.target.closest('.combo-op'); if (!o) return;
+  e.preventDefault(); elegir(o.dataset.v);
 });
 
 const v = (id) => ($('#' + id)?.value ?? '').trim();
@@ -35,6 +118,7 @@ function validar(p) {
     if (!val.uso) return 'Indica si es vivienda o negocio.';
     if (!(Number(v('presupuesto_max')) > 0)) return 'Indica tu presupuesto máximo.';
   }
+  if (p === 4 && !val.distrito) return 'Elige el distrito donde buscas (o escríbelo y pulsa “Usar …”).';
   return '';
 }
 
@@ -55,12 +139,16 @@ $('#sig').onclick = async () => {
 
 async function enviar() {
   const btn = $('#sig'); btn.disabled = true; btn.textContent = 'Enviando…';
+  // zona_preferida lleva distrito + referencia por compatibilidad: si el SQL 42
+  // todavía no se corrió, la columna `distrito` se ignora y el dato no se pierde.
+  const zona = [val.distrito, v('zona_detalle')].filter(Boolean).join(' · ');
   const payload = {
     nombre: v('nombre'), edad: v('edad'), celular: v('celular'),
     n_personas: v('n_personas'),
     mascotas: val.mascotas ?? '', mascotas_detalle: v('mascotas_detalle'),
     tipo_inmueble: val.tipo_inmueble, uso: val.uso, rubro: v('rubro'),
-    presupuesto_max: v('presupuesto_max'), zona_preferida: v('zona_preferida'),
+    presupuesto_max: v('presupuesto_max'),
+    distrito: val.distrito ?? '', zona_preferida: zona,
     fecha_mudanza: v('fecha_mudanza'), comentario: v('comentario'),
     website: v('website'),
     origen: new URLSearchParams(location.search).get('o') || 'facebook',
@@ -71,16 +159,16 @@ async function enviar() {
 }
 
 const money = (n) => `S/ ${Number(n).toLocaleString('es-PE', { maximumFractionDigits: 0 })}`;
-const norm = (s) => String(s ?? '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 const GRUPO = { departamento: ['piso', 'departamento', 'duplex'], local: ['local', 'almacen'], oficina: ['oficina'], otro: ['lote', 'otro'] };
 
-function coincide(i) {
+// Distrito: filtro primario, aparte del resto de criterios.
+const mismoDistrito = (i) => !val.distrito || norm(i.distrito) === norm(val.distrito);
+
+function calza(i) {
   const tipoOk = !val.tipo_inmueble || (GRUPO[val.tipo_inmueble] ?? []).includes(i.tipo_seccion);
   const presu = Number(v('presupuesto_max'));
   const precioOk = !presu || Number(i.precio) <= presu * 1.1;
-  const z = norm(v('zona_preferida'));
-  const zonaOk = !z || norm(`${i.distrito} ${i.zona}`).includes(z);
-  return tipoOk && precioOk && zonaOk;
+  return tipoOk && precioOk;
 }
 
 async function firmar(fotos) {
@@ -94,7 +182,6 @@ function tarjeta(i, urls, wa, alquilado) {
   const fotos = urls.length
     ? `<div class="fotos">${urls.map((u) => `<img loading="lazy" src="${u}" alt="">`).join('')}</div>`
     : '<div class="nofoto">🏠</div>';
-  const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const datos = [i.habitaciones ? `${i.habitaciones} dorm.` : '', i.banos ? `${i.banos} baño(s)` : '', i.area_m2 ? `${i.area_m2} m²` : '', i.amoblado ? 'Amoblado' : ''].filter(Boolean).join(' · ');
   const zona = [i.distrito, i.zona].filter(Boolean).join(' · ');
   const msg = encodeURIComponent(`Hola, vi el formulario y me interesa: ${i.titulo} (${money(i.precio)}). Mi nombre es ${v('nombre')}.`);
@@ -115,25 +202,43 @@ async function mostrarResultados() {
   $('#card-form').classList.add('hide');
   const cont = $('#resultados'); cont.classList.remove('hide');
   cont.innerHTML = '<div class="card">Buscando inmuebles…</div>';
-  const [{ data: lista }, { data: wa }] = await Promise.all([supabase.rpc('public_inmuebles_alquiler'), supabase.rpc('public_contacto')]);
-  const todos = lista ?? [];
+  const [{ data: lst }, { data: wa }] = await Promise.all([supabase.rpc('public_inmuebles_alquiler'), supabase.rpc('public_contacto')]);
+  const todos = lst ?? [];
   const disp = todos.filter((i) => i.estado_pub === 'disponible');
   const alq = todos.filter((i) => i.estado_pub === 'alquilado');
+  const D = val.distrito || 'tu zona';
   cont.innerHTML = '';
-  const aviso = (t, s) => { const c = document.createElement('div'); c.className = 'card'; c.innerHTML = `<h1>${t}</h1><p class="sub" style="margin:0">${s}</p>`; cont.appendChild(c); };
+
+  const aviso = (t, s) => { const c = document.createElement('div'); c.className = 'card'; c.innerHTML = `<h1>${esc(t)}</h1><p class="sub" style="margin:0">${esc(s)}</p>`; cont.appendChild(c); };
   const pintar = async (arr, titulo, alquilado) => {
     if (!arr.length) return;
     const h = document.createElement('div'); h.className = 'sep'; h.textContent = titulo; cont.appendChild(h);
     for (const i of arr) cont.appendChild(tarjeta(i, await firmar(i.fotos), wa, alquilado));
   };
-  if (disp.length) {
-    const ok = disp.filter(coincide), resto = disp.filter((i) => !coincide(i));
-    aviso('¡Gracias, ' + (v('nombre').split(' ')[0] || '') + '!', 'Recibimos tus datos. Estas son las opciones disponibles ahora; te contactaremos si aparece algo que se ajuste mejor.');
-    await pintar(ok, '✅ Se ajustan a lo que buscas', false);
-    await pintar(resto, ok.length ? 'Otras opciones disponibles' : 'Opciones disponibles', false);
+
+  // 1º el distrito elegido; lo de otros distritos queda detrás de un botón.
+  const aqui = disp.filter(mismoDistrito);
+  const fuera = disp.filter((i) => !mismoDistrito(i));
+  const nombre = v('nombre').split(' ')[0] || '';
+
+  if (aqui.length) {
+    const ok = aqui.filter(calza), resto = aqui.filter((i) => !calza(i));
+    aviso(`¡Gracias, ${nombre}!`, `Esto es lo que tenemos disponible en ${D} ahora mismo. Si aparece algo que se ajuste mejor, te contactamos.`);
+    await pintar(ok, `✅ En ${D}, se ajustan a lo que buscas`, false);
+    await pintar(resto, ok.length ? `Otras opciones en ${D}` : `Opciones en ${D}`, false);
+  } else if (disp.length) {
+    aviso(`¡Gracias, ${nombre}!`, `Por ahora no tenemos nada disponible en ${D}. Guardamos tu búsqueda y te avisamos apenas se libere uno.`);
   } else {
-    aviso('¡Gracias, ' + (v('nombre').split(' ')[0] || '') + '!', 'Por ahora no tenemos inmuebles disponibles. Guardamos lo que buscas y te avisaremos apenas se libere uno. Mientras tanto, mira lo que tenemos alquilado:');
+    aviso(`¡Gracias, ${nombre}!`, 'Por ahora no tenemos inmuebles disponibles. Guardamos lo que buscas y te avisaremos apenas se libere uno. Mientras tanto, mira lo que tenemos alquilado:');
     await pintar(alq, 'Inmuebles ya alquilados (referencia)', true);
+  }
+
+  if (fuera.length) {
+    const btn = document.createElement('button');
+    btn.type = 'button'; btn.className = 'mas';
+    btn.textContent = `Ver ${fuera.length} opción(es) en otros distritos`;
+    btn.onclick = async () => { btn.remove(); await pintar(fuera, 'Disponibles en otros distritos', false); };
+    cont.appendChild(btn);
   }
 }
 mostrar();
