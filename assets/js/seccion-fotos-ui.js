@@ -5,6 +5,7 @@
  * (zip numerado 01, 02… con la portada primero).
  */
 import { listSeccionFotos, addSeccionFoto, removeSeccionFoto, setOrdenFotosSeccion, uploadArchivo, getSignedUrl } from './supabase-data.js';
+import { activarZoom } from './lightbox.js';
 import { el, showToast, confirmAction } from './utils.js';
 
 function inyectarEstilos() {
@@ -115,3 +116,6 @@ export async function abrirFotosSeccion(seccion, alCambiar) {
   document.body.append(overlay);
   try { await cargar(); } catch (err) { console.error(err); showToast('No se pudieron cargar las fotos.', 'error'); }
 }
+
+// Clic en una miniatura → se amplía sin descargarla; flechas entre las fotos.
+activarZoom('.sf-item img', '.sf-grid');

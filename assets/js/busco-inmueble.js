@@ -7,6 +7,7 @@
  * distrito no está, puede agregarlo a mano como "extra".
  */
 import { supabase } from './supabase-client.js';
+import { activarZoom } from './lightbox.js';
 
 const $ = (s) => document.querySelector(s);
 const val = {};
@@ -177,11 +178,52 @@ async function firmar(fotos) {
   return (data ?? []).map((d) => d.signedUrl).filter(Boolean);
 }
 
+// ---------------------------------------------------------------------------
+// Placeholder cuando el inmueble aún no tiene fotos cargadas.
+// Es SVG en línea (no consume storage ni egress) y se ve diseñado, a
+// diferencia del emoji. Apenas se suban fotos reales, estas lo reemplazan.
+// ---------------------------------------------------------------------------
+const FAMILIA = { piso: 'vivienda', departamento: 'vivienda', duplex: 'vivienda', local: 'comercio', almacen: 'comercio', oficina: 'oficina', lote: 'terreno' };
+
+function placeholder(tipo) {
+  const fam = FAMILIA[tipo] || 'vivienda';
+  const dibujo = {
+    vivienda: `<rect x="196" y="96" width="168" height="134" rx="6" fill="#1B3A5C"/>
+      <path d="M180 100 L280 44 L380 100 Z" fill="#142C46"/>
+      <g fill="#8FB3D9">
+        <rect x="216" y="120" width="30" height="30" rx="3"/><rect x="265" y="120" width="30" height="30" rx="3"/><rect x="314" y="120" width="30" height="30" rx="3"/>
+        <rect x="216" y="166" width="30" height="30" rx="3"/><rect x="314" y="166" width="30" height="30" rx="3"/>
+      </g>
+      <rect x="265" y="172" width="30" height="58" rx="3" fill="#F2B544"/>`,
+    comercio: `<rect x="182" y="120" width="196" height="110" rx="6" fill="#1B3A5C"/>
+      <path d="M172 90 h216 l-14 32 H186 Z" fill="#142C46"/>
+      <g fill="#F2B544"><path d="M186 122 h36 l-6 22 h-36z"/><path d="M258 122 h36 l-6 22 h-36z"/><path d="M330 122 h36 l-6 22 h-36z"/></g>
+      <rect x="206" y="160" width="68" height="70" rx="4" fill="#8FB3D9"/>
+      <rect x="292" y="160" width="62" height="70" rx="4" fill="#355E8A"/>`,
+    oficina: `<rect x="206" y="52" width="148" height="178" rx="6" fill="#1B3A5C"/>
+      <g fill="#8FB3D9">
+        <rect x="226" y="74" width="26" height="22" rx="2"/><rect x="267" y="74" width="26" height="22" rx="2"/><rect x="308" y="74" width="26" height="22" rx="2"/>
+        <rect x="226" y="110" width="26" height="22" rx="2"/><rect x="267" y="110" width="26" height="22" rx="2"/><rect x="308" y="110" width="26" height="22" rx="2"/>
+        <rect x="226" y="146" width="26" height="22" rx="2"/><rect x="267" y="146" width="26" height="22" rx="2"/><rect x="308" y="146" width="26" height="22" rx="2"/>
+      </g>
+      <rect x="262" y="186" width="36" height="44" rx="3" fill="#F2B544"/>`,
+    terreno: `<path d="M150 198 L240 150 L330 186 L410 146 L410 230 L150 230 Z" fill="#1B3A5C"/>
+      <circle cx="356" cy="86" r="24" fill="#F2B544"/>
+      <g stroke="#8FB3D9" stroke-width="5" stroke-linecap="round"><path d="M176 196 v-34"/><path d="M236 166 v-30"/><path d="M300 190 v-28"/></g>`,
+  }[fam];
+  return `<div class="nofoto"><svg viewBox="0 0 560 300" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Sin fotos por ahora">
+    <defs><linearGradient id="g${fam}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#EEF3F9"/><stop offset="1" stop-color="#D9E3EF"/></linearGradient></defs>
+    <rect width="560" height="300" fill="url(#g${fam})"/>
+    ${dibujo}
+    <text x="280" y="268" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="17" font-weight="700" fill="#51708F">Fotos próximamente</text>
+  </svg></div>`;
+}
+
 function tarjeta(i, urls, wa, alquilado) {
   const d = document.createElement('div'); d.className = 'inm';
   const fotos = urls.length
     ? `<div class="fotos">${urls.map((u) => `<img loading="lazy" src="${u}" alt="">`).join('')}</div>`
-    : '<div class="nofoto">🏠</div>';
+    : placeholder(i.tipo_seccion);
   const datos = [i.habitaciones ? `${i.habitaciones} dorm.` : '', i.banos ? `${i.banos} baño(s)` : '', i.area_m2 ? `${i.area_m2} m²` : '', i.amoblado ? 'Amoblado' : ''].filter(Boolean).join(' · ');
   const zona = [i.distrito, i.zona].filter(Boolean).join(' · ');
   const msg = encodeURIComponent(`Hola, vi el formulario y me interesa: ${i.titulo} (${money(i.precio)}). Mi nombre es ${v('nombre')}.`);
@@ -230,7 +272,7 @@ async function mostrarResultados() {
     aviso(`¡Gracias, ${nombre}!`, `Por ahora no tenemos nada disponible en ${D}. Guardamos tu búsqueda y te avisamos apenas se libere uno.`);
   } else {
     aviso(`¡Gracias, ${nombre}!`, 'Por ahora no tenemos inmuebles disponibles. Guardamos lo que buscas y te avisaremos apenas se libere uno. Mientras tanto, mira lo que tenemos alquilado:');
-    await pintar(alq, 'Inmuebles ya alquilados (referencia)', true);
+    await pintar(alq, 'Inmuebles ya alquilados', true);
   }
 
   if (fuera.length) {
@@ -242,3 +284,6 @@ async function mostrarResultados() {
   }
 }
 mostrar();
+
+// Clic en cualquier foto de una tarjeta → se amplía; flechas para recorrerlas.
+activarZoom('.inm .fotos img', '.inm .fotos');
