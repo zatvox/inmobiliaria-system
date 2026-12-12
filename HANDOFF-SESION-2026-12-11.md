@@ -85,3 +85,75 @@ Luis quiere el patrón Odoo en la web de Genko: módulos fuera del sidebar (app 
 6. **`_publico-alquileres/` sincronizado** con estos cambios (index.html, app.js, lightbox.js, variables.css). Falta que Luis haga push al repo `alquileres`.
 
 **Verificado:** `node --check` en los 3 JS; todos los IDs que busca el JS existen en el HTML; todas las clases CSS generadas tienen estilo; pasos y validaciones coherentes (3 y 3). **No probado en navegador** — el sitio en vivo todavía tiene la versión anterior.
+
+## 6. DNIs en la ficha de persona y anexos condicionales (2026-12-12)
+
+**Problema:** el contrato imprimía los títulos de anexo siempre, aunque no hubiera nada debajo
+("ANEXOS DE DNIs:" seguido de vacío), y no había dónde adjuntar el DNI. Además la mayoría de
+inquilinos manda el DNI en PDF, y el contrato solo sabe insertar imágenes.
+
+1. **`assets/sql/44_migrations-dni-render.sql`** (por correr): `render_storage` y `orden` en
+   `propiedades_documentos`, categoría `dni` en el catálogo, índice por (persona_id, categoria).
+2. **`assets/js/pdf-a-imagen.js`** (nuevo): convierte un PDF a JPEG por página con pdf.js
+   cargado desde CDN con import dinámico — solo se descarga si alguien sube un PDF.
+   Máx 4 páginas, ancho 1400 px, fondo blanco (si no, los PDF sin fondo salen negros).
+3. **`assets/js/persona-dni-ui.js`** (nuevo): sección "Documento de identidad" en la ficha de
+   persona. Acepta foto o PDF; si es PDF guarda el original (respaldo legal) **y** la imagen
+   renderizada, una fila por página. Arrastrar y soltar, miniaturas con zoom, quitar con
+   confirmación. Exporta `imagenesDni(personaId)` para el contrato.
+4. **`personas.html` / `personas.js`**: contenedor `#pe-dni` y montaje al abrir la ficha.
+   En una persona nueva avisa que primero hay que guardarla.
+5. **`contrato-modelo.js`**: un anexo se imprime **solo si tiene contenido** (`conteoAnexos`).
+   Orden fijo: DNIs → Fotos del local → Recibos de abonos.
+6. **`contrato-export.js`**: el bloque de imágenes ahora admite varios conjuntos
+   (`imagenes: { dni, fotos, recibos }`); `fotos: [...]` sigue funcionando (lo usa préstamos).
+7. **`contrato-ui.js`**: carga los DNIs de inquilino y aval desde sus fichas, y los vouchers de
+   los pagos no anulados del contrato (`pagos.comprobante_url` / `foto_cobranza_url`, solo
+   imágenes) para el anexo de recibos. La casilla "DNIs" muestra cuántos hay adjuntos.
+
+**Verificado:** `node --check` en los 7 archivos; préstamos sigue compilando con la ruta vieja.
+**No probado en navegador:** la conversión de PDF y la inserción del DNI en el contrato.
+
+## 7. Cronograma de ingreso y filtro de mes (2026-12-12)
+
+1. **Cuadro de cuotas de ingreso en el contrato** (`contrato-modelo.js`, función `cuadroCuotasIngreso`):
+   tabla Mensualidad / Vencimiento / Renta / Garantía / Total, que llega **solo hasta que el pago
+   se normaliza** ("3ª en adelante"), no las 12 cuotas. Aparece **únicamente** cuando la garantía
+   va repartida en cuotas (`garantia.plan`); si se paga completa a la firma el monto nunca varía
+   y la tabla no se imprime. Usa el bloque `table` que ya existía (lo usaba préstamos).
+   Verificado contra Guerra Soriano: 1ª 15/12 → 3,625.00 · 2ª 15/01 → 2,175.00 · 3ª en adelante 1,450.00.
+   El salto de mes respeta fin de mes (31 ene → 28/29 feb).
+
+2. **Filtro de mes en el Dashboard** (`index.html`, `dashboard.js`, `supabase-data.js`):
+   chips multiselección con el mes actual premarcado, que afectan **solo** la tarjeta de
+   Cobranzas pendientes (las demás son conteos de ahora; se avisa en la barra).
+   Se muestran los meses vencidos y hasta 2 adelante, máx. 12 chips; "Todos" ve el resto.
+
+   **Hallazgo:** los S/ 586,826.24 que mostraba la tarjeta eran **289 cuotas repartidas en 39
+   meses (feb-2025 → abr-2028)**, es decir toda la renta futura de los contratos vigentes, no
+   deuda real. Diciembre 2026 son 17 cuotas / S/ 38,002.70, con solo 2 vencidas.
+
+## 8. Servicios con suministro propio, mantenimiento y cuadro de pagos (2026-12-12)
+
+1. **Imágenes de anexos más grandes** (`contrato-export.js`): 49% de ancho (antes 48% con tope de
+   3.4in → ahora 4.2in) y **ancho completo cuando hay una sola**.
+2. **Recorte de márgenes blancos al convertir PDF** (`pdf-a-imagen.js`, `recortarBlanco`): un DNI
+   escaneado a A4 ocupaba un tercio de la hoja y en el contrato salía como estampilla rodeada de
+   blanco. Ahora se detecta el recuadro con contenido (submuestreo, umbral 243) y se recorta con
+   8 px de margen. Si la página es casi toda contenido o está en blanco, se deja igual.
+3. **Columna en negrita en tablas** (`boldCol`) + **alineación izquierda** (`align: 'l'`), en
+   vista previa, PDF y Word. Aplicado a "Total a pagar" del cuadro de ingreso.
+4. **Servicio con suministro propio** (modo `propio` + campo `suministro`): cláusula que indica
+   que EL INQUILINO paga directo a la empresa prestadora, lo mantiene al día, entrega constancia
+   si se le pide, y asume corte y reconexión.
+5. **Mantenimiento mensual** (`mantenimiento: { incluir, monto, concepto }`): bloque propio en la
+   pestaña Condiciones, cláusula propia, y se menciona en "la renta no incluye…".
+   La cláusula pasó a llamarse **PAGO DE SERVICIOS Y MANTENIMIENTO**.
+6. **Cuadro resumen de pagos mensuales** (`cuadroPagosMensuales`) al final de esa cláusula:
+   Concepto / Cómo se calcula / Importe, con **Total fijo mensual** al pie. Los conceptos
+   variables (medidor interno) y los de pago directo se marcan como tales y **no** entran en el
+   total fijo — sumar un estimado ahí genera reclamos. No se imprime si hay menos de 2 conceptos.
+
+**Verificado:** `node --check` en los 7 archivos; simulación del cuadro con el caso real
+(renta 1,450 + luz con suministro propio 9999911 + agua fija 40 + mantenimiento 40 = total fijo
+1,530.00). **No probado en navegador:** el recorte de blancos y el render del cuadro.

@@ -1551,7 +1551,7 @@ export async function getDashboardKpis() {
     supabase.from('secciones').select('id, estado'),
     supabase.from('personas').select('id', { count: 'exact', head: true }),
     supabase.from('contratos_alquiler').select('id, estado'),
-    supabase.from('cuotas').select('id, monto, mora_aplicada, estado').in('estado', ['pendiente', 'parcial', 'vencida']),
+    supabase.from('cuotas').select('id, monto, mora_aplicada, estado, fecha_vencimiento').in('estado', ['pendiente', 'parcial', 'vencida']),
   ]);
   if (propiedades.error) throw propiedades.error;
   if (secciones.error) throw secciones.error;
@@ -1570,6 +1570,9 @@ export async function getDashboardKpis() {
   const contratosPorVencer = (contratos.data ?? []).filter((c) => c.estado === 'por_vencer').length;
 
   return {
+    // Las cuotas pendientes van crudas para que el dashboard pueda filtrarlas
+    // por mes sin volver a consultar.
+    cuotasPendientes: cuotasPendientes.data ?? [],
     totalPropiedades: propiedades.count ?? 0,
     totalSecciones: (secciones.data ?? []).length,
     seccionesPorEstado,

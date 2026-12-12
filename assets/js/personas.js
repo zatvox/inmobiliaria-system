@@ -2,6 +2,7 @@
  * personas.js — Lógica del módulo Personas (Fase 1).
  */
 import { initShell } from './main.js';
+import { montarDniPersona } from './persona-dni-ui.js';
 import { listPersonas, getPersona, createPersona, updatePersona, deletePersona } from './supabase-data.js';
 import { qs, qsa, el, showToast, openModal, closeModal, validateForm, setLoading, confirmAction, debounce } from './utils.js';
 
@@ -98,6 +99,8 @@ function openPersonaModal(persona = null) {
     const roles = (persona.personas_roles ?? []).map((r) => r.rol);
     qsa('.rol-check').forEach((cb) => { cb.checked = roles.includes(cb.value); });
   }
+  // El DNI vive en la ficha de la persona: de ahí lo toma el contrato como anexo.
+  montarDniPersona(qs('#pe-dni'), persona?.id ?? null);
   openModal('modal-persona');
 }
 

@@ -6,6 +6,7 @@
  * El texto del modelo vive en contrato-modelo.js; los formatos en contrato-export.js.
  */
 import { supabase } from './supabase-client.js';
+import { imagenesDni } from './persona-dni-ui.js';
 import { getContratoAlquiler, updateContratoAlquiler, listTiposServicio, getSignedUrl } from './supabase-data.js';
 import { qs, el, showToast, openModal, closeModal, setLoading } from './utils.js';
 import { construirContrato } from './contrato-modelo.js';
@@ -54,6 +55,7 @@ async function cargarContexto(contratoId) {
     propiedad: propRes.data, inquilino: inqRes.data, aval: avalRes.data,
     garantiaCuotas: garRes.error ? [] : (garRes.data ?? []),
     secciones: secRes.data ?? [], tipos, fotosPaths: (fotosSec.data ?? []).map((f) => f.url_storage),
+    dniCount: await contarDni(contrato),
   };
 }
 
@@ -98,6 +100,7 @@ function datosIniciales(c) {
         modo: monto != null ? 'fijo' : 'medidor', monto: monto ?? '',
       };
     }),
+    mantenimiento: { incluir: false, monto: '', concepto: '' },
     llaves: { items: [{ desc: '', cant: 1 }], costoReposicion: 6 },
     contacto: { whatsapp: prop?.telefono ?? '', email: prop?.email ?? '' },
     anexos: { dni: true, recibos: true, fotos: c.fotosPaths.length > 0 },
@@ -132,6 +135,7 @@ function datosParaMotor(f, c) {
     },
     inmueble: { ...f.inmueble, areaTotal: num(f.inmueble?.areaTotal), lineas: Array.isArray(f.inmueble?.lineas) ? f.inmueble.lineas : String(f.inmueble?.lineas ?? '').split('\n').map((x) => x.trim()).filter(Boolean) },
     servicios: (f.servicios ?? []).map((s) => ({ ...s, monto: num(s.monto) ?? 0 })),
+    mantenimiento: { ...f.mantenimiento, monto: num(f.mantenimiento?.monto) ?? 0 },
     llaves: { ...f.llaves, costoReposicion: num(f.llaves?.costoReposicion) ?? 6, items: (f.llaves?.items ?? []).map((l) => ({ desc: l.desc, cant: num(l.cant) ?? 1 })) },
     aumentoPct: num(f.aumentoPct) ?? 10,
   };
@@ -275,16 +279,38 @@ function construirFormulario(f, c) {
   const filasServ = el('div', { class: 'ct-filas' });
   f.servicios.forEach((s) => {
     const chk = el('input', { type: 'checkbox', style: 'width:auto;' }); chk.checked = !!s.incluir;
-    const modo = el('select', {}, [el('option', { value: 'medidor' }, 'Por consumo (medidor)'), el('option', { value: 'fijo' }, 'Monto fijo mensual')]); modo.value = s.modo;
+    const modo = el('select', {}, [
+      el('option', { value: 'medidor' }, 'Por consumo (medidor interno)'),
+      el('option', { value: 'fijo' }, 'Monto fijo mensual'),
+      el('option', { value: 'propio' }, 'Suministro propio (paga directo)'),
+    ]); modo.value = s.modo;
     const monto = el('input', { type: 'number', step: '0.01', placeholder: 'Monto fijo', value: s.monto ?? '', style: 'flex:0 0 130px;' });
-    const actualizar = () => { monto.style.display = modo.value === 'fijo' ? '' : 'none'; };
+    const sumin = el('input', { type: 'text', placeholder: 'N° de suministro', value: s.suministro ?? '', style: 'flex:0 0 160px;' });
+    const actualizar = () => {
+      monto.style.display = modo.value === 'fijo' ? '' : 'none';
+      sumin.style.display = modo.value === 'propio' ? '' : 'none';
+    };
     chk.addEventListener('change', () => { s.incluir = chk.checked; });
     modo.addEventListener('change', () => { s.modo = modo.value; actualizar(); });
     monto.addEventListener('input', () => { s.monto = monto.value; });
+    sumin.addEventListener('input', () => { s.suministro = sumin.value; });
     actualizar();
-    filasServ.append(el('div', { class: 'ct-fila' }, [chk, el('strong', { style: 'flex:0 0 110px;' }, s.nombre), modo, monto]));
+    filasServ.append(el('div', { class: 'ct-fila' }, [chk, el('strong', { style: 'flex:0 0 110px;' }, s.nombre), modo, monto, sumin]));
   });
   root.append(bloque('Servicios', 'la cláusula se arma con los marcados', [el('div', { class: 'form-field full' }, [filasServ])]));
+
+  // Mantenimiento mensual (áreas comunes, limpieza…): se cobra junto con la renta.
+  const mChk = el('input', { type: 'checkbox', style: 'width:auto;' }); mChk.checked = !!f.mantenimiento?.incluir;
+  const mMonto = el('input', { type: 'number', step: '0.01', placeholder: 'Ej. 40', value: f.mantenimiento?.monto ?? '' });
+  const mConcepto = el('input', { type: 'text', placeholder: 'Ej. limpieza y mantenimiento de áreas comunes', value: f.mantenimiento?.concepto ?? '' });
+  mChk.addEventListener('change', () => { f.mantenimiento.incluir = mChk.checked; });
+  mMonto.addEventListener('input', () => { f.mantenimiento.monto = mMonto.value; });
+  mConcepto.addEventListener('input', () => { f.mantenimiento.concepto = mConcepto.value; });
+  root.append(bloque('Mantenimiento mensual', 'se suma al cuadro de pagos del contrato', [
+    el('div', { class: 'form-field full' }, [el('label', { style: 'display:inline-flex; gap:6px; align-items:center; font-weight:400;' }, [mChk, 'Cobrar mantenimiento mensual'])]),
+    campo('Monto mensual', mMonto),
+    campo('Concepto (opcional)', mConcepto, { span: 2 }),
+  ]));
 
   // Llaves
   const llavesCont = filasEditables({
@@ -300,8 +326,11 @@ function construirFormulario(f, c) {
     campo('WhatsApp de notificaciones', inp('contacto.whatsapp', 'text', { placeholder: '+51 9…' })),
     campo('Correo de notificaciones', inp('contacto.email', 'email')),
     campo('Anexos', el('div', { class: 'ct-chks' }, [
-      chkAnexo('dni', 'DNIs', f), chkAnexo('recibos', 'Recibos de abonos', f),
+      chkAnexo('dni', c.dniCount ? `DNIs (${c.dniCount} adjunto${c.dniCount === 1 ? '' : 's'})` : 'DNIs — ninguno adjunto aún', f),
+      chkAnexo('recibos', 'Recibos de abonos', f),
       chkAnexo('fotos', `Fotos del inmueble (${c.fotosPaths.length} disponibles)`, f),
+      el('div', { style: 'flex-basis:100%; font-size:12px; color:var(--gray-500); margin-top:4px;' },
+        ['Un anexo marcado pero sin archivos no se imprime. Los DNIs se adjuntan en la ficha de cada persona (Personas → editar → Documento de identidad).']),
     ]), { full: true }),
   ]));
 
@@ -330,7 +359,7 @@ function construirFormulario(f, c) {
     ['doc', '📄 Documento', ['Documento', 'Firma y plazo']],
     ['partes', '👥 Partes', ['Propietario', 'Inquilino', 'Aval']],
     ['inmueble', '🏠 Inmueble', ['Inmueble']],
-    ['cond', '💰 Condiciones', ['Renta, garantía y penalidad', 'Servicios']],
+    ['cond', '💰 Condiciones', ['Renta, garantía y penalidad', 'Servicios', 'Mantenimiento mensual']],
     ['otros', '🔑 Llaves y anexos', ['Entrega de llaves', 'Contacto y anexos']],
   ];
   const bloques = [...root.children];
@@ -431,14 +460,66 @@ async function cargarFotos() {
   return ctx.fotos;
 }
 
+/** Cuántos DNIs hay adjuntos entre inquilino y aval (solo para avisar en el formulario). */
+async function contarDni(contrato) {
+  const ids = [contrato?.inquilino_id, contrato?.aval_id].filter(Boolean);
+  if (!ids.length) return 0;
+  const { count } = await supabase.from('propiedades_documentos')
+    .select('id', { count: 'exact', head: true })
+    .in('persona_id', ids).eq('categoria', 'dni');
+  return count ?? 0;
+}
+
+/** DNIs del inquilino y del aval, tomados de sus fichas personales. */
+async function cargarDni() {
+  if (ctx.dni) return ctx.dni;
+  const ids = [ctx.contrato?.inquilino_id, ctx.contrato?.aval_id].filter(Boolean);
+  const out = [];
+  for (const id of ids) out.push(...await imagenesDni(id));
+  ctx.dni = out;
+  return out;
+}
+
+/** Vouchers de los pagos ya registrados en este contrato (abonos de ingreso). */
+async function cargarRecibos() {
+  if (ctx.recibos) return ctx.recibos;
+  ctx.recibos = [];
+  try {
+    const { data: cuotas } = await supabase.from('cuotas').select('id').eq('contrato_alquiler_id', ctx.contrato.id);
+    const ids = (cuotas ?? []).map((c) => c.id);
+    if (!ids.length) return ctx.recibos;
+    const { data: pagos } = await supabase.from('pagos')
+      .select('comprobante_url, foto_cobranza_url, fecha_pago')
+      .in('cuota_id', ids).neq('estado', 'anulado').order('fecha_pago');
+    const paths = (pagos ?? []).flatMap((p) => [p.comprobante_url, p.foto_cobranza_url]).filter(Boolean);
+    for (const path of paths) {
+      // Solo imágenes: un PDF de voucher no se puede incrustar tal cual.
+      if (!/\.(jpe?g|png|webp)$/i.test(path)) continue;
+      try {
+        const url = await getSignedUrl(path, 3600);
+        const dim = await new Promise((res) => { const i = new Image(); i.onload = () => res({ w: i.naturalWidth, h: i.naturalHeight }); i.onerror = () => res({ w: 520, h: 390 }); i.src = url; });
+        ctx.recibos.push({ url, ...dim });
+      } catch (e) { console.error(e); }
+    }
+  } catch (e) { console.error(e); }
+  return ctx.recibos;
+}
+
 async function irAPreview(btn) {
   setLoading(btn, true, 'Generando…');
   try {
     guardarDatos(true); // sin await: no bloquea la vista previa
-    const datos = datosParaMotor(ctx.form, ctx);
+    const a = ctx.form.anexos ?? {};
+    const imagenes = {
+      dni: a.dni ? await cargarDni() : [],
+      fotos: a.fotos ? await cargarFotos() : [],
+      recibos: a.recibos ? await cargarRecibos() : [],
+    };
+    // El modelo necesita saber CUÁNTAS imágenes hay de cada anexo: los que
+    // quedan en cero no se imprimen (un título sin contenido sobra).
+    const datos = { ...datosParaMotor(ctx.form, ctx), conteoAnexos: { dni: imagenes.dni.length, fotos: imagenes.fotos.length, recibos: imagenes.recibos.length } };
     const { blocks, faltantes } = construirContrato(datos);
-    const fotos = ctx.form.anexos?.fotos ? await cargarFotos() : [];
-    ctx.blocks = blocks; ctx.fotosUsar = fotos;
+    ctx.blocks = blocks; ctx.imagenes = imagenes;
 
     const body = qs('#ct-body'), footer = qs('#ct-footer');
     body.innerHTML = '';
@@ -446,7 +527,7 @@ async function irAPreview(btn) {
       body.append(el('div', { class: 'ct-aviso' }, `Datos que faltan (aparecen resaltados como “…………” en el documento): ${faltantes.join(' · ')}.`));
     }
     const papel = el('div', { class: 'ct-papel' });
-    papel.append(renderPreview(blocks, { fotos }));
+    papel.append(renderPreview(blocks, { imagenes }));
     body.append(el('div', { class: 'ct-papel-wrap' }, [papel]));
 
     const nombre = `Contrato_Arrendamiento_${(ctx.form.inq.nombre || 'inquilino').replace(/[^\wÁÉÍÓÚÑáéíóúñ]+/g, '_')}_${(ctx.contrato.fecha_inicio ?? '').slice(0, 4)}`;
@@ -454,7 +535,7 @@ async function irAPreview(btn) {
     footer.append(
       el('button', { type: 'button', class: 'btn btn-tertiary', onclick: montarFormulario }, '← Editar datos'),
       el('button', { type: 'button', class: 'btn btn-secondary', onclick: (e) => descargarWord(e.currentTarget, nombre) }, '📝 Descargar Word (.docx)'),
-      el('button', { type: 'button', class: 'btn btn-primary', onclick: () => imprimirPDF(ctx.blocks, nombre, { fotos: ctx.fotosUsar }) }, '📄 Descargar PDF'),
+      el('button', { type: 'button', class: 'btn btn-primary', onclick: () => imprimirPDF(ctx.blocks, nombre, { imagenes: ctx.imagenes }) }, '📄 Descargar PDF'),
     );
   } catch (err) {
     console.error(err);
@@ -467,7 +548,7 @@ async function irAPreview(btn) {
 async function descargarWord(btn, nombre) {
   setLoading(btn, true, 'Generando Word…');
   try {
-    const blob = await generarDocx(ctx.blocks, { fotos: ctx.fotosUsar });
+    const blob = await generarDocx(ctx.blocks, { imagenes: ctx.imagenes });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = `${nombre}.docx`;

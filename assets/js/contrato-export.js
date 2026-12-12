@@ -41,14 +41,15 @@ export const CSS_CONTRATO = `
 .ct-sign .ct-name { font-weight:700; margin:0; }
 .ct-annex { font-weight:700; margin:12pt 0 6pt; text-align:left; font-size:${M.anexo}pt; }
 .ct-photos { display:flex; flex-wrap:wrap; gap:8pt; margin-bottom:8pt; }
-.ct-photos img { max-width:48%; max-height:3.4in; object-fit:contain; border:1px solid #ccc; }
+.ct-photos img { width:49%; max-height:4.2in; object-fit:contain; border:1px solid #ccc; }
+.ct-photos.una img { width:100%; max-height:5in; }
 .ct-break { break-after:page; page-break-after:always; height:0; }
 .ct-miss { background:#FFF3B0; }
 .ct-tabla { width:100%; border-collapse:collapse; margin:6pt 0 10pt; font-size:${M.cuerpo - 0.5}pt; text-align:right; }
 .ct-tabla th, .ct-tabla td { border:1px solid #000; padding:3pt 6pt; }
 .ct-tabla th { background:#E5E7EB; text-align:center; font-weight:700; }
 .ct-tabla tr { break-inside:avoid; page-break-inside:avoid; }
-.ct-tabla .c { text-align:center; } .ct-tabla .r { text-align:right; }
+.ct-tabla .c { text-align:center; } .ct-tabla .r { text-align:right; } .ct-tabla .l { text-align:left; } .ct-tabla .b { font-weight:700; }
 .ct-tabla tfoot td { font-weight:700; background:#F3F4F6; }
 `;
 
@@ -59,7 +60,19 @@ const nodoRuns = (md) => parseMd(md).map((r) => {
   return s;
 });
 
-export function renderPreview(blocks, { fotos = [] } = {}) {
+/**
+ * Los anexos son varios conjuntos de imágenes (dni, fotos, recibos). Se aceptan
+ * como `imagenes: { dni: [...], fotos: [...] }`; `fotos: [...]` sigue
+ * funcionando y equivale a `imagenes.fotos`.
+ */
+function resolverImgs(fotos, imagenes) {
+  const m = { ...(imagenes ?? {}) };
+  if (fotos?.length && !m.fotos) m.fotos = fotos;
+  return (set) => m[set ?? 'fotos'] ?? [];
+}
+
+export function renderPreview(blocks, { fotos = [], imagenes = null } = {}) {
+  const imgs = resolverImgs(fotos, imagenes);
   const root = document.createElement('div');
   root.className = 'ct-page';
   const mk = (tag, cls, md) => {
@@ -107,7 +120,11 @@ export function renderPreview(blocks, { fotos = [] } = {}) {
         const t = document.createElement('table'); t.className = 'ct-tabla';
         const fila = (celdas, tag) => {
           const tr = document.createElement('tr');
-          celdas.forEach((txt, i) => { const c = document.createElement(tag); c.textContent = txt; if (tag === 'td') c.className = b.align?.[i] ?? 'r'; tr.append(c); });
+          celdas.forEach((txt, i) => {
+            const c = document.createElement(tag); c.textContent = txt;
+            if (tag === 'td') c.className = `${b.align?.[i] ?? 'r'}${b.boldCol?.includes(i) ? ' b' : ''}`;
+            tr.append(c);
+          });
           return tr;
         };
         const th = document.createElement('thead'); th.append(fila(b.head, 'th')); t.append(th);
@@ -118,9 +135,10 @@ export function renderPreview(blocks, { fotos = [] } = {}) {
       case 'pagebreak': root.append(Object.assign(document.createElement('div'), { className: 'ct-break' })); break;
       case 'annex': { const e = mk('p', 'ct-annex'); e.textContent = b.text; root.append(e); break; }
       case 'photos': {
-        if (!fotos.length) break;
-        const w = document.createElement('div'); w.className = 'ct-photos';
-        fotos.forEach((f) => { const i = document.createElement('img'); i.src = f.url; i.alt = 'Foto del inmueble'; w.append(i); });
+        const ims = imgs(b.set);
+        if (!ims.length) break;
+        const w = document.createElement('div'); w.className = `ct-photos${ims.length === 1 ? ' una' : ''}`;
+        ims.forEach((f) => { const i = document.createElement('img'); i.src = f.url; i.alt = b.set === 'dni' ? 'Documento de identidad' : 'Anexo'; w.append(i); });
         root.append(w); break;
       }
       default: break;
@@ -131,7 +149,7 @@ export function renderPreview(blocks, { fotos = [] } = {}) {
 
 /* ===================================== PDF =================================== */
 /** Imprime solo el contrato en un iframe oculto; el usuario elige "Guardar como PDF". */
-export function imprimirPDF(blocks, tituloArchivo, { fotos = [] } = {}) {
+export function imprimirPDF(blocks, tituloArchivo, { fotos = [], imagenes = null } = {}) {
   const iframe = document.createElement('iframe');
   iframe.style.cssText = 'position:fixed; right:0; bottom:0; width:0; height:0; border:0; visibility:hidden;';
   document.body.append(iframe);
@@ -141,7 +159,7 @@ export function imprimirPDF(blocks, tituloArchivo, { fotos = [] } = {}) {
   doc.write(`<!doctype html><html><head><meta charset="utf-8"><title>${tituloArchivo}</title>
     <style>@page { size: letter; margin: ${M.margenTB}in ${M.margenLR}in; } html,body{margin:0;padding:0;background:#fff;} ${CSS_CONTRATO}</style></head><body></body></html>`);
   doc.close();
-  doc.body.append(renderPreview(blocks, { fotos }));
+  doc.body.append(renderPreview(blocks, { fotos, imagenes }));
   const limpiar = () => { document.title = tituloAnterior; setTimeout(() => iframe.remove(), 500); };
   const imprimir = () => {
     document.title = tituloArchivo; // Chrome usa el título como nombre sugerido del PDF
@@ -171,7 +189,8 @@ function cargarDocxLib() {
 
 const tw = (inches) => Math.round(inches * 1440);
 
-export async function generarDocx(blocks, { fotos = [], docxLib = null } = {}) {
+export async function generarDocx(blocks, { fotos = [], imagenes = null, docxLib = null } = {}) {
+  const imgs = resolverImgs(fotos, imagenes);
   const D = docxLib ?? await cargarDocxLib();
   const { Document, Packer, Paragraph, TextRun, AlignmentType, Table, TableRow, TableCell, WidthType, BorderStyle, Tab, PageBreak, ImageRun, TabStopType } = D;
   const FONT = M.fuente;
@@ -237,8 +256,9 @@ export async function generarDocx(blocks, { fotos = [], docxLib = null } = {}) {
           borders: bd, width: { size: ancho, type: WidthType.DXA },
           shading: head ? { fill: 'E5E7EB' } : undefined,
           children: [new Paragraph({
-            alignment: head || (b.align?.[i] ?? 'r') === 'c' ? AlignmentType.CENTER : AlignmentType.RIGHT, spacing: { after: 0 },
-            children: [new TextRun({ text: String(txt), bold: head || bold, font: FONT, size: (M.cuerpo - 0.5) * 2 })],
+            alignment: head || (b.align?.[i] ?? 'r') === 'c' ? AlignmentType.CENTER
+              : (b.align?.[i] === 'l' ? AlignmentType.LEFT : AlignmentType.RIGHT), spacing: { after: 0 },
+            children: [new TextRun({ text: String(txt), bold: head || bold || !!b.boldCol?.includes(i), font: FONT, size: (M.cuerpo - 0.5) * 2 })],
           })],
         });
         const rows = [
@@ -257,7 +277,7 @@ export async function generarDocx(blocks, { fotos = [], docxLib = null } = {}) {
         children.push(new Paragraph({ spacing: { before: 240, after: 120 }, keepNext: true, children: [new TextRun({ text: b.text, bold: true, font: FONT, size: M.anexo * 2 })] }));
         break;
       case 'photos':
-        for (const f of fotos) {
+        for (const f of imgs(b.set)) {
           try {
             const bytes = f.bytes ?? new Uint8Array(await (await fetch(f.url)).arrayBuffer());
             const maxW = 520, maxH = 400;

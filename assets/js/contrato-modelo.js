@@ -174,6 +174,7 @@ export function construirContrato(d) {
   const tieneGarantia = Number(d.garantia?.monto) > 0;
   const abonos = (d.garantia?.abonos ?? []).filter((a) => Number(a.monto) > 0);
   const servicios = (d.servicios ?? []).filter((s) => s.incluir !== false && s.nombre);
+  const mant = d.mantenimiento?.incluir && Number(d.mantenimiento?.monto) > 0 ? d.mantenimiento : null;
   const llaves = (d.llaves?.items ?? []).filter((l) => (l.desc ?? '').trim());
   const conAval = !!d.aval?.tiene;
 
@@ -254,7 +255,7 @@ export function construirContrato(d) {
         md: `Las partes acuerdan que el monto de la renta mensual que pagará EL INQUILINO en calidad de contraprestación por el arrendamiento del bien será de ${B(montoTexto(d.renta, mon))} ${f2 ? `por el periodo comprendido entre el ${B(f1)} y el ${B(f2)}` : `a partir del ${B(f1)}`}, pagaderos mensualmente por adelantado.`,
       }];
       if (servicios.length) {
-        out.push({ k: 'sub', md: `La suma convenida no incluye los servicios básicos (${listaY(servicios.map((s) => nombreServicio(s.nombre)))}) que son de cuenta de EL INQUILINO.` });
+        out.push({ k: 'sub', md: `La suma convenida no incluye los servicios básicos (${listaY(servicios.map((s) => nombreServicio(s.nombre)))})${mant ? ', ni la cuota mensual de mantenimiento,' : ''} que son de cuenta de EL INQUILINO.` });
       }
       if (tieneGarantia) {
         const modalidad = d.garantia?.modalidad?.trim() ? ` bajo modalidad ${d.garantia.modalidad.trim()}` : '';
@@ -268,6 +269,9 @@ export function construirContrato(d) {
             out.push({ k: 'bullet', level: 0, marker: '-', md: `${B(montoTexto(g.monto, mon))} ${quien}` });
           });
           out.push({ k: 'sub', md: `A partir de la ${ORD[planG.length + 1] ?? `${planG.length + 1}ª`} mensualidad, EL INQUILINO abonará únicamente la renta mensual pactada de ${B(montoTexto(d.renta, mon))}.` });
+          // Cuadro resumen: solo cuando la garantía va repartida en cuotas. Si se
+          // paga completa a la firma, el monto mensual nunca varía y la tabla sobra.
+          out.push(...cuadroCuotasIngreso(planG, Number(d.renta) || 0, d.simbolo ?? ''));
           if (abonos.length) out.push({ k: 'sub', md: 'Abonos recibidos a la fecha:' });
         } else {
           out.push({
@@ -321,15 +325,22 @@ export function construirContrato(d) {
   });
 
   add({
-    key: 'servicios', titulo: 'PAGO DE SERVICIOS', incluir: servicios.length > 0,
+    key: 'servicios', titulo: 'PAGO DE SERVICIOS Y MANTENIMIENTO', incluir: servicios.length > 0 || !!mant,
     build: () => {
-      const out = [{ k: 'clause', md: 'EL INQUILINO se compromete a pagar puntualmente los siguientes servicios:' }];
+      const out = [{ k: 'clause', md: `EL INQUILINO se compromete a pagar puntualmente los siguientes conceptos${servicios.length ? '' : ''}:` }];
       servicios.forEach((s) => {
         const nom = nombreServicio(s.nombre);
         if (s.modo === 'fijo') {
           out.push({
             k: 'bullet', level: 0, marker: '•',
             md: `Servicio de ${nom}: El importe será de ${B(montoTexto(s.monto, mon))} mensuales, monto fijo determinado por la cantidad de personas que utilizarán el inmueble el cual puede variar previa coordinación de ambas partes.`,
+          });
+        } else if (s.modo === 'propio') {
+          // El inmueble tiene suministro independiente: el recibo llega a nombre
+          // del predio y EL INQUILINO paga directo a la empresa prestadora.
+          out.push({
+            k: 'bullet', level: 0, marker: '•',
+            md: `Servicio de ${nom}: EL INMUEBLE cuenta con medidor y suministro propio N° ${B(val(s.suministro))}. EL INQUILINO pagará el recibo directamente a la empresa prestadora del servicio dentro de la fecha de vencimiento, manteniéndolo al día durante toda la vigencia del contrato, y entregará a EL PROPIETARIO la constancia de pago cuando le sea requerida. El corte del servicio por falta de pago, así como el costo de su reconexión, serán de exclusiva responsabilidad de EL INQUILINO.`,
           });
         } else {
           out.push({
@@ -338,6 +349,12 @@ export function construirContrato(d) {
           });
         }
       });
+      if (mant) {
+        out.push({
+          k: 'bullet', level: 0, marker: '•',
+          md: `Mantenimiento: EL INQUILINO abonará ${B(montoTexto(mant.monto, mon))} mensuales por concepto de mantenimiento${mant.concepto ? ` (${mant.concepto})` : ' de las áreas comunes del inmueble'}, monto que se paga junto con la renta y que podrá variar previa coordinación de ambas partes.`,
+        });
+      }
       out.push({
         k: 'sub',
         md: `En caso de que EL INQUILINO no notifique a EL PROPIETARIO sobre algún incumplimiento en el pago de servicios, o deje de pagar al menos un (1) mes de ${listaO(servicios.map((s) => nombreServicio(s.nombre)))}, dicho gasto será subsanado con la garantía sin lugar a reclamo.`,
@@ -346,6 +363,7 @@ export function construirContrato(d) {
         k: 'sub',
         md: 'Asimismo, EL PROPIETARIO se obliga a entregar el bien materia del presente contrato con todos los servicios públicos al día; en caso contrario, se obliga al saneamiento de ley correspondiente.',
       });
+      out.push(...cuadroPagosMensuales(servicios, mant, Number(d.renta) || 0, mon));
       return out;
     },
   });
@@ -537,14 +555,23 @@ export function construirContrato(d) {
   });
 
   /* --------------------------------- Anexos -------------------------------- */
+  // Regla: un anexo se imprime SOLO si tiene contenido. Un título suelto sin
+  // nada debajo hace ver el contrato a medio terminar, así que si no hay
+  // archivos el anexo simplemente no existe.
+  // Orden: identidad → estado del inmueble → comprobantes.
   const an = d.anexos ?? {};
-  if (an.dni || an.recibos || an.fotos) {
+  const cuenta = d.conteoAnexos ?? {};
+  const anexos = [
+    { on: an.dni, n: cuenta.dni, titulo: 'ANEXOS DE DNIs:', set: 'dni' },
+    { on: an.fotos, n: cuenta.fotos, titulo: 'ANEXOS FOTOS DE LOCAL (ENTREGA DEL INMUEBLE):', set: 'fotos' },
+    { on: an.recibos, n: cuenta.recibos, titulo: 'ANEXOS RECIBOS DE ABONOS DE INGRESO:', set: 'recibos' },
+  ].filter((a) => a.on && a.n > 0);
+
+  if (anexos.length) {
     blocks.push({ k: 'pagebreak' });
-    if (an.dni) blocks.push({ k: 'annex', text: 'ANEXOS DE DNIs:' });
-    if (an.recibos) blocks.push({ k: 'annex', text: 'ANEXOS RECIBOS DE ABONOS DE INGRESO:' });
-    if (an.fotos) {
-      blocks.push({ k: 'annex', text: 'ANEXOS FOTOS DE LOCAL (ENTREGA DEL INMUEBLE):' });
-      blocks.push({ k: 'photos' }); // el exportador inserta las fotos que reciba
+    for (const a of anexos) {
+      blocks.push({ k: 'annex', text: a.titulo });
+      blocks.push({ k: 'photos', set: a.set });   // el exportador inserta las imágenes de ese conjunto
     }
   }
 
@@ -553,4 +580,96 @@ export function construirContrato(d) {
 
 function fmtArea(a) {
   return Number.isInteger(a) ? String(a) : a.toFixed(2);
+}
+
+/**
+ * Cuadro de las primeras mensualidades cuando la garantía se cobra en cuotas.
+ *
+ * Solo llega hasta el mes en que el pago se normaliza: mostrar las 12 cuotas
+ * sería ruido, porque de la N+1 en adelante siempre es la misma renta. La
+ * última fila dice "Nª en adelante" justamente para dejar eso claro.
+ */
+function cuadroCuotasIngreso(planG, renta, simbolo) {
+  if (!planG.length || !renta) return [];
+  const ORD = ['', '1ª', '2ª', '3ª', '4ª', '5ª', '6ª', '7ª', '8ª', '9ª', '10ª'];
+  const dmy = (iso) => (iso ? String(iso).slice(0, 10).split('-').reverse().join('/') : '—');
+  // Mes siguiente al último de la garantía: ahí la cuota ya es solo la renta.
+  const siguienteMes = (iso) => {
+    const p = partesFecha(iso);
+    if (!p) return null;
+    // partesFecha da el mes en base 1, así que p.m ya apunta al mes siguiente en base 0.
+    const ultimoDia = new Date(Date.UTC(p.y, p.m + 1, 0)).getUTCDate();
+    return new Date(Date.UTC(p.y, p.m, Math.min(p.d, ultimoDia))).toISOString().slice(0, 10);
+  };
+
+  const rows = planG.map((g, i) => {
+    const gar = Number(g.monto) || 0;
+    return [ORD[i + 1] ?? `${i + 1}ª`, dmy(g.fecha), fmtNumero(renta), fmtNumero(gar), fmtNumero(renta + gar)];
+  });
+  const n = planG.length + 1;
+  rows.push([
+    `${ORD[n] ?? `${n}ª`} en adelante`,
+    dmy(siguienteMes(planG[planG.length - 1]?.fecha)),
+    fmtNumero(renta), '—', fmtNumero(renta),
+  ]);
+
+  return [
+    { k: 'sub', md: `Para mayor claridad, el detalle de los montos a pagar${simbolo ? ` (en ${simbolo})` : ''} es el siguiente:` },
+    {
+      k: 'table',
+      head: ['Mensualidad', 'Vencimiento', 'Renta', 'Garantía', 'Total a pagar'],
+      align: ['c', 'c', 'r', 'r', 'r'],
+      boldCol: [4],
+      rows,
+    },
+  ];
+}
+
+/**
+ * Cuadro resumen de todo lo que se paga cada mes: renta + servicios + mantenimiento.
+ *
+ * La idea es que el inquilino vea de un vistazo qué es fijo y qué varía, sin
+ * tener que reconstruirlo leyendo las cláusulas. Los conceptos variables (luz
+ * por medidor) se marcan como tales y no entran en el total fijo, porque sumar
+ * un estimado ahí genera reclamos después.
+ */
+function cuadroPagosMensuales(servicios, mant, renta, mon) {
+  const filas = [];
+  let fijo = 0;
+
+  if (renta > 0) { filas.push(['Renta', 'Monto fijo mensual', fmtNumero(renta)]); fijo += renta; }
+
+  servicios.forEach((s) => {
+    const nom = nombreServicio(s.nombre);
+    const titulo = nom.charAt(0).toUpperCase() + nom.slice(1);
+    if (s.modo === 'fijo') {
+      const m = Number(s.monto) || 0;
+      filas.push([titulo, 'Monto fijo mensual', fmtNumero(m)]); fijo += m;
+    } else if (s.modo === 'propio') {
+      filas.push([titulo, `Suministro propio N° ${val(s.suministro, '…')} — pago directo a la empresa`, 'Según recibo']);
+    } else {
+      filas.push([titulo, 'Según consumo del medidor interno', 'Variable']);
+    }
+  });
+
+  if (mant) {
+    const m = Number(mant.monto) || 0;
+    filas.push(['Mantenimiento', 'Monto fijo mensual', fmtNumero(m)]); fijo += m;
+  }
+
+  if (filas.length < 2) return [];   // con un solo concepto el cuadro no aporta nada
+
+  const hayVariables = filas.some((r) => r[2] === 'Variable' || r[2] === 'Según recibo');
+  return [
+    { k: 'sub', md: 'Para mayor claridad, el detalle de los pagos mensuales es el siguiente:' },
+    {
+      k: 'table',
+      head: ['Concepto', 'Cómo se calcula', `Importe (${(MONEDAS[mon] ?? MONEDAS.PEN).simbolo})`],
+      align: ['l', 'l', 'r'],
+      boldCol: [2],
+      rows: filas,
+      foot: ['Total fijo mensual', '', fmtNumero(fijo)],
+    },
+    ...(hayVariables ? [{ k: 'sub', md: 'Los conceptos marcados como variables o de pago directo no forman parte del total fijo y se abonan según el consumo o el recibo de cada mes.' }] : []),
+  ];
 }
