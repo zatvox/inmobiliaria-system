@@ -48,8 +48,17 @@
   .combo-op:hover,.combo-op.sel{background:var(--color-primary-50)}
   .combo-op.nuevo{color:var(--color-primary);font-weight:700}
   .combo-vacio{padding:10px 12px;color:var(--gray-500);font-size:.88rem}
-  .elegido{display:inline-flex;align-items:center;gap:8px;margin-top:8px;padding:6px 12px;border-radius:999px;background:var(--color-primary);color:#fff;font-size:.85rem;font-weight:700}
+  .elegidos{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}
+  .elegido{display:inline-flex;align-items:center;gap:7px;padding:6px 12px;border-radius:999px;background:var(--color-primary);color:#fff;font-size:.85rem;font-weight:700}
   .elegido button{border:0;background:transparent;color:#fff;cursor:pointer;font-size:1rem;line-height:1;padding:0}
+  /* Filtros re-editables en la pantalla de resultados */
+  .filtros{background:#fff;border-radius:14px;padding:14px 16px;margin-bottom:14px}
+  .filtros h3{margin:0 0 4px;font-size:.95rem;color:var(--color-primary)}
+  .filtros .nota{color:var(--gray-500);font-size:.8rem;margin:0 0 10px}
+  .fchips{display:flex;flex-wrap:wrap;gap:7px}
+  .fchip{padding:7px 13px;border:1px solid var(--gray-300);border-radius:999px;background:#fff;cursor:pointer;font:inherit;font-size:.85rem;font-weight:600;color:var(--gray-700)}
+  .fchip.on{background:var(--color-primary);color:#fff;border-color:var(--color-primary)}
+  .fchip.fijo{cursor:default;background:var(--gray-100);color:var(--gray-700)}
   .ayuda{color:var(--gray-500);font-size:.78rem;margin-top:4px}
   .mas{display:block;width:100%;margin:4px 0 14px;padding:12px;border:1px dashed rgba(255,255,255,.6);border-radius:12px;background:rgba(255,255,255,.1);color:#fff;font:inherit;font-weight:700;cursor:pointer}
   .mas:hover{background:rgba(255,255,255,.18)}
@@ -60,7 +69,7 @@
   <div class="card" id="card-form">
     <h1>🏢 Busco un inmueble en alquiler</h1>
     <p class="sub">Cuéntanos qué necesitas (1 minuto) y te mostramos lo que tenemos disponible.</p>
-    <div class="bar"><i id="bar" style="width:25%"></i></div>
+    <div class="bar"><i id="bar" style="width:33%"></i></div>
     <form id="f" novalidate autocomplete="on">
       <input class="hp" type="text" name="website" id="website" tabindex="-1" autocomplete="off" />
 
@@ -71,18 +80,15 @@
           <div><label>Edad</label><input id="edad" type="number" min="18" max="99" inputmode="numeric" /></div>
           <div><label>Celular / WhatsApp *</label><input id="celular" type="tel" inputmode="tel" autocomplete="tel" placeholder="9XXXXXXXX" /></div>
         </div>
-      </section>
-
-      <section data-step="2" class="hide">
-        <h2>2 · ¿Quiénes vivirán / usarán el inmueble?</h2>
-        <label>N° de personas *</label><input id="n_personas" type="number" min="1" max="30" inputmode="numeric" />
+        <label>¿Cuántas personas vivirán / usarán el inmueble? *</label>
+        <input id="n_personas" type="number" min="1" max="30" inputmode="numeric" />
         <label>¿Tienes mascotas?</label>
         <div class="chips" data-group="mascotas"><button type="button" class="chip" data-v="false">No</button><button type="button" class="chip" data-v="true">Sí</button></div>
         <div id="wrap-masc" class="hide"><label>¿Cuáles?</label><input id="mascotas_detalle" placeholder="Ej. 1 perro pequeño" /></div>
       </section>
 
-      <section data-step="3" class="hide">
-        <h2>3 · ¿Qué buscas?</h2>
+      <section data-step="2" class="hide">
+        <h2>2 · ¿Qué buscas?</h2>
         <label>Tipo de inmueble *</label>
         <div class="chips" data-group="tipo_inmueble">
           <button type="button" class="chip" data-v="departamento">Departamento</button>
@@ -96,15 +102,15 @@
         <label>Presupuesto máximo mensual (S/) *</label><input id="presupuesto_max" type="number" min="0" inputmode="numeric" />
       </section>
 
-      <section data-step="4" class="hide">
-        <h2>4 · Zona y fecha</h2>
-        <label>Distrito donde buscas *</label>
+      <section data-step="3" class="hide">
+        <h2>3 · ¿Dónde y cuándo?</h2>
+        <label>¿En qué distritos buscas? *</label>
+        <div class="elegidos" id="distrito_sel"></div>
         <div class="combo">
           <input id="distrito_q" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="distrito_list" placeholder="Escribe para buscar: Ate, Santa Anita…" />
           <div class="combo-list" id="distrito_list" role="listbox" hidden></div>
         </div>
-        <div id="distrito_sel"></div>
-        <div class="ayuda">Si tu distrito no aparece en la lista, escríbelo y elige “Usar …”.</div>
+        <div class="ayuda">Puedes elegir más de uno. Si tu distrito no aparece, escríbelo y elige “Usar …”.</div>
         <label>Zona o referencia (opcional)</label><input id="zona_detalle" placeholder="Ej. Mayorazgo, altura del óvalo…" />
         <label>¿Para cuándo te mudarías?</label><input id="fecha_mudanza" type="date" />
         <label>Algo más que debamos saber (opcional)</label><textarea id="comentario" rows="2" maxlength="500"></textarea>

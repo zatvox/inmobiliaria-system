@@ -1,7 +1,7 @@
 /** interesados.js — Bandeja de interesados captados por el formulario público. */
 import { initShell } from './main.js';
 import { supabase } from './supabase-client.js';
-import { qs, el, formatDate, showToast } from './utils.js';
+import { qs, el, formatDate, showToast, confirmAction } from './utils.js';
 import { normalizarTelefono } from './whatsapp.js';
 
 let filas = [];
@@ -10,7 +10,11 @@ const money = (n) => (n == null ? '—' : `S/ ${Number(n).toLocaleString('es-PE'
 
 // El distrito vive en su propia columna desde el SQL 42. Para las fichas
 // registradas antes, se toma la parte anterior al " · " de zona_preferida.
-const distritoDe = (r) => r.distrito || (r.zona_preferida ? String(r.zona_preferida).split(' · ')[0].trim() : '') || '';
+// Desde el SQL 43 un interesado puede tener varios distritos. Se cae a la
+// columna antigua y, antes de eso, a lo que viajaba dentro de zona_preferida.
+const distritosDe = (r) => (Array.isArray(r.distritos) && r.distritos.length ? r.distritos
+  : [r.distrito || (r.zona_preferida ? String(r.zona_preferida).split(' · ')[0].trim() : '')]).filter(Boolean);
+const distritoDe = (r) => distritosDe(r)[0] || '';
 const zonaDe = (r) => {
   const z = String(r.zona_preferida ?? '').trim();
   const d = distritoDe(r);
@@ -30,7 +34,7 @@ async function cargar() {
 function llenarDistritos() {
   const sel = qs('#filter-distrito');
   const actual = sel.value;
-  const lista = [...new Set(filas.map(distritoDe).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
+  const lista = [...new Set(filas.flatMap(distritosDe))].sort((a, b) => a.localeCompare(b, 'es'));
   sel.innerHTML = '';
   sel.appendChild(el('option', { value: '' }, ['Todos los distritos']));
   lista.forEach((d) => sel.appendChild(el('option', { value: d, ...(d === actual ? { selected: true } : {}) }, [d])));
@@ -41,8 +45,8 @@ function pintar() {
   const est = qs('#filter-estado').value;
   const dis = qs('#filter-distrito').value;
   const lista = filas.filter((r) => (!est || r.estado === est) &&
-    (!dis || distritoDe(r) === dis) &&
-    (!q || `${r.nombre} ${r.celular} ${r.zona_preferida ?? ''} ${r.distrito ?? ''} ${r.tipo_inmueble ?? ''}`.toLowerCase().includes(q)));
+    (!dis || distritosDe(r).includes(dis)) &&
+    (!q || `${r.nombre} ${r.celular} ${r.zona_preferida ?? ''} ${distritosDe(r).join(' ')} ${r.tipo_inmueble ?? ''}`.toLowerCase().includes(q)));
   qs('#resumen').textContent = `${lista.length} de ${filas.length} · nuevos: ${filas.filter((r) => r.estado === 'nuevo').length}`;
   const tb = qs('#tbody'); tb.innerHTML = '';
   if (!lista.length) { tb.appendChild(el('tr', {}, [el('td', { colspan: 9, style: 'text-align:center;color:var(--gray-500);padding:24px;' }, ['Sin interesados aún.'])])); return; }
@@ -54,7 +58,7 @@ function pintar() {
     const tel = normalizarTelefono(r.celular);
     const msg = encodeURIComponent(`Hola ${r.nombre.split(' ')[0]}, te escribo por tu consulta de alquiler.`);
     const busca = [r.tipo_inmueble, r.uso, r.rubro].filter(Boolean).join(' · ');
-    const dis = distritoDe(r), zona = zonaDe(r);
+    const ds = distritosDe(r), zona = zonaDe(r);
     tb.appendChild(el('tr', {}, [
       el('td', { class: 'n' }, [formatDate(r.created_at)]),
       el('td', {}, [el('strong', {}, [r.nombre]), el('div', { style: 'font-size:12px;color:var(--gray-500)' }, [`${r.edad ? r.edad + ' años · ' : ''}${r.celular}`])]),
@@ -64,14 +68,31 @@ function pintar() {
         String(r.n_personas ?? '—'),
         ...(r.mascotas ? [el('div', { style: 'font-size:12px;color:var(--gray-500)' }, ['🐾 ' + (r.mascotas_detalle || 'mascotas')])] : []),
       ]),
-      el('td', {}, dis
-        ? [el('strong', {}, [dis]), ...(zona ? [el('div', { style: 'font-size:12px;color:var(--gray-500)' }, [zona])] : [])]
+      el('td', {}, ds.length
+        ? [el('strong', {}, [ds[0]]),
+           ...(ds.length > 1 ? [el('div', { style: 'font-size:12px;color:var(--color-primary);font-weight:600' }, ['+ ' + ds.slice(1).join(' · ')])] : []),
+           ...(zona ? [el('div', { style: 'font-size:12px;color:var(--gray-500)' }, [zona])] : [])]
         : ['—']),
       el('td', { class: 'n' }, [r.fecha_mudanza ? formatDate(r.fecha_mudanza) : '—']),
       el('td', { class: 'n' }, [sel]),
-      el('td', { class: 'n' }, [tel ? el('a', { class: 'btn btn-secondary btn-sm', target: '_blank', rel: 'noopener', href: `https://wa.me/${tel}?text=${msg}` }, ['WhatsApp']) : '']),
+      el('td', { class: 'n' }, [
+        el('div', { style: 'display:flex; gap:6px; justify-content:flex-end;' }, [
+          tel ? el('a', { class: 'btn btn-secondary btn-sm', target: '_blank', rel: 'noopener', href: `https://wa.me/${tel}?text=${msg}` }, ['WhatsApp']) : '',
+          el('button', { class: 'btn btn-tertiary btn-sm', title: 'Eliminar interesado', onclick: () => eliminar(r) }, ['🗑']),
+        ]),
+      ]),
     ]));
   });
+}
+
+async function eliminar(r) {
+  if (!confirmAction(`¿Eliminar la ficha de ${r.nombre} (${r.celular})? Esta acción no se puede deshacer.`)) return;
+  const { error } = await supabase.from('interesados').delete().eq('id', r.id);
+  if (error) { showToast('No se pudo eliminar', 'error'); return; }
+  filas = filas.filter((x) => x.id !== r.id);
+  llenarDistritos();
+  pintar();
+  showToast('Interesado eliminado', 'success');
 }
 
 async function main() {

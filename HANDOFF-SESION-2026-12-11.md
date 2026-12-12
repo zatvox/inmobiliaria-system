@@ -71,3 +71,17 @@ Luis quiere el patrón Odoo en la web de Genko: módulos fuera del sidebar (app 
 3. Indicador de consumo de egress en el Home del ERP, para que la segunda vez no agarre desprevenido.
 4. Dimensionar el app launcher estilo Odoo en Genko.
 5. Siguen vigentes B4 a B7 del handoff del 10-dic.
+
+---
+
+## 5. Añadido el 2026-12-12
+
+1. **Formulario de 4 pasos → 3.** Se fusionaron "Tus datos" y "¿Quiénes vivirán?" (ambos son sobre el hogar): **1 Tus datos** (nombre, edad, celular, personas, mascotas) · **2 ¿Qué buscas?** (tipo, uso, presupuesto) · **3 ¿Dónde y cuándo?** (distritos, zona, fecha, comentario). Menos fricción para un lead que llega de Facebook.
+2. **Distritos multiselección.** El interesado elige varios (hasta 10); aparecen como fichas con ✕, Backspace quita el último, y la lista del buscador oculta los ya elegidos.
+3. **Filtros re-editables en los resultados.** Una barra "Tu búsqueda" con los distritos como chips tocables: al prender/apagar uno, la lista se recalcula en el momento (no se puede quedar en cero). El tipo y el presupuesto se muestran como chips fijos.
+4. **`assets/sql/43_migrations-interesados-multidistrito.sql`** (por correr): columna `distritos text[]` + índice GIN, backfill desde `distrito`, y `public_registrar_interesado` acepta la lista. `distrito` se mantiene con el primero para no romper las fichas viejas.
+   El índice GIN es lo que después permitirá `where distritos @> array['Ate']` para el aviso "calzan N interesados" al liberar una sección.
+5. **Eliminar interesado** en la bandeja: botón 🗑 por fila con confirmación. La columna Distrito ahora muestra los adicionales como "+ X · Y".
+6. **`_publico-alquileres/` sincronizado** con estos cambios (index.html, app.js, lightbox.js, variables.css). Falta que Luis haga push al repo `alquileres`.
+
+**Verificado:** `node --check` en los 3 JS; todos los IDs que busca el JS existen en el HTML; todas las clases CSS generadas tienen estilo; pasos y validaciones coherentes (3 y 3). **No probado en navegador** — el sitio en vivo todavía tiene la versión anterior.

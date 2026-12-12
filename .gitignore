@@ -1,2 +1,6 @@
 # App móvil (Expo) — se maneja aparte, no se sube a GitHub Pages
 mobile-app/
+
+# Sitio público de alquileres: es un repo aparte (github.com/zatvox/alquileres),
+# con su propio .git. Se mantiene acá como fuente, pero se publica desde su repo.
+_publico-alquileres/
