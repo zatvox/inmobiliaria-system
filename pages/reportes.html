@@ -71,7 +71,14 @@
       <header class="topbar">
         <div style="display:flex; align-items:center; gap:12px;">
           <button class="sidebar-toggle" aria-label="Abrir menú">☰</button>
-          <span class="topbar-title">Reportes</span>
+          <div class="tabs no-print">
+            <button class="tab-btn active" data-tab="servicios">Servicios</button>
+            <button class="tab-btn" data-tab="alquiler">Alquiler</button>
+            <button class="tab-btn" data-tab="inquilino">Por inquilino</button>
+            <button class="tab-btn" data-tab="vigentes">📋 Alquileres vigentes</button>
+            <button class="tab-btn" data-tab="prestamos">Préstamos</button>
+            <button class="tab-btn" data-tab="graficos">📈 Gráficos</button>
+          </div>
         </div>
         <div class="topbar-user">
           <div class="user-chip">
@@ -87,14 +94,6 @@
       </header>
 
       <main class="content">
-        <div class="tabs no-print">
-          <button class="tab-btn active" data-tab="servicios">Servicios</button>
-          <button class="tab-btn" data-tab="alquiler">Alquiler</button>
-          <button class="tab-btn" data-tab="inquilino">Por inquilino</button>
-          <button class="tab-btn" data-tab="vigentes">📋 Alquileres vigentes</button>
-          <button class="tab-btn" data-tab="prestamos">Préstamos</button>
-          <button class="tab-btn" data-tab="graficos">📈 Gráficos</button>
-        </div>
 
         <!-- ============================= SERVICIOS ============================= -->
         <div class="tab-panel" id="panel-servicios">

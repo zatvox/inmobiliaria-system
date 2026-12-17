@@ -60,6 +60,33 @@ export function getUrlAuthError() {
   return description ? description.replace(/\+/g, ' ') : null;
 }
 
+/**
+ * Envía el correo para restablecer la contraseña. `redirectTo` debe apuntar a
+ * login.html: al volver, Supabase deja una sesión temporal y ahí se pide la
+ * contraseña nueva. Esa URL también debe estar en la lista blanca de Supabase
+ * (Authentication → URL Configuration → Redirect URLs).
+ */
+export async function requestPasswordReset(email, redirectTo) {
+  const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo });
+  if (error) throw error;
+}
+
+/** Guarda la contraseña nueva. Requiere la sesión temporal del enlace de recuperación. */
+export async function updatePassword(password) {
+  const { error } = await supabase.auth.updateUser({ password });
+  if (error) throw error;
+  cachedProfile = null;
+}
+
+/**
+ * Supabase avisa por este evento cuando el usuario llega desde el enlace de
+ * recuperación. Es la única forma fiable de saberlo: el token viaja en el hash
+ * y la librería lo consume antes de que la página pueda leerlo.
+ */
+export function onPasswordRecovery(callback) {
+  supabase.auth.onAuthStateChange((evento) => { if (evento === 'PASSWORD_RECOVERY') callback(); });
+}
+
 export async function signOut() {
   if (!AUTH_ENABLED) return; // no hay sesión que cerrar en modo desarrollo
   await supabase.auth.signOut();

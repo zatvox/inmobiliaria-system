@@ -52,7 +52,9 @@ export async function initShell(activePageKey) {
       const warn = document.createElement('div');
       warn.className = 'toast warning';
       warn.style.position = 'fixed';
-      warn.style.top = '12px';
+      // Debajo del topbar: ahí viven ahora las pestañas del módulo y este
+      // aviso las tapaba justo al cargar la página.
+      warn.style.top = 'calc(var(--header-height, 64px) + 12px)';
       warn.style.left = '50%';
       warn.style.transform = 'translateX(-50%)';
       warn.style.zIndex = '300';

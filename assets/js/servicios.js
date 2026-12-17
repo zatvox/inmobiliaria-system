@@ -16,7 +16,7 @@ import {
   deshacerCalculoServicio, getConfiguracionSistema, listContratosVigentesConServiciosFijos,
 } from './supabase-data.js';
 import { qs, qsa, el, formatCurrency, formatDate, formatNumber, badgeHtml, showToast, openModal, closeModal, validateForm, setLoading, confirmAction } from './utils.js';
-import { renderControl } from './control-recibos.js';
+import { renderControl, renderCobertura } from './control-recibos.js';
 import { agruparDetalleParaCuadro, buildCuadroConsumoEl, descargarCuadroComoImagen, getColorLineasTabla } from './cuadro-consumo.js';
 
 let activeTab = 'medidores';
@@ -125,6 +125,7 @@ function bindTabs() {
       if (activeTab === 'recibos') { renderPropiedadTabs('#recibo-propiedad-tabs', '#filtro-recibo-propiedad', renderRecibos); await renderRecibos(); }
       if (activeTab === 'cuentas') { renderPropiedadTabs('#cuenta-propiedad-tabs', '#filtro-cuenta-propiedad', renderCuentas); await renderCuentas(); }
       if (activeTab === 'control') await renderControl();
+      if (activeTab === 'cobertura') await renderCobertura();
     });
   });
 }

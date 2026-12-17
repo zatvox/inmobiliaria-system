@@ -10,8 +10,7 @@
 import { supabase } from './supabase-client.js';
 import {
   listRecibosGenerales, updateReciboGeneral, createReciboGeneral,
-  listCuentasServicio, updateCuentaServicio, listTiposServicio,
-} from './supabase-data.js';
+  listCuentasServicio, updateCuentaServicio, listTiposServicio, uploadArchivo, getSignedUrl } from './supabase-data.js';
 import { qs, el, formatCurrency, formatDate, showToast, setLoading } from './utils.js';
 
 const hoyISO = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -24,29 +23,38 @@ let cuentas = [];
 let tipos = [];
 let facturado = new Map(); // clave -> { facturado, cobrado }
 let periodoSel = periodoHoy();
+let periodoCob = periodoHoy();   // la cobertura tiene su propio mes: vive en otra pestaña
 let enlazado = false;
+let enlazadoCob = false;
 // Filtros de las dos tablas (se conservan al cambiar de mes o repintar).
-const filtros = { venc: { estado: '', servicio: '', propiedad: '', q: '' }, cob: { propiedad: '', servicio: '', cobertura: '', q: '' } };
+// `venc.mes` arranca en el mes actual: el calendario responde "qué me vence
+// este mes". Al limpiar los filtros queda vacío y entonces sí se ven todos los
+// meses, que es como se revisa el arrastre de vencidos.
+const filtros = { venc: { mes: periodoHoy(), estado: '', servicio: '', propiedad: '', q: '' }, cob: { propiedad: '', servicio: '', cobertura: '', q: '' } };
 
-// Barra de filtros: campos = [{ k, label, tipo:'select'|'text', opciones?:[[valor, texto]] }]
+// Barra de filtros: campos = [{ k, label, tipo:'select'|'text'|'month', opciones?:[[valor, texto]] }]
 function barraFiltros(grupo, campos) {
   const f = filtros[grupo];
+  const repintar = grupo === 'cob' ? pintarCobertura : pintar;   // cada tabla vive en su propia pestaña
   const barra = el('div', { class: 'ctrl-filtros' });
   campos.forEach((c) => {
     const id = `flt-${grupo}-${c.k}`;
     let input;
     if (c.tipo === 'text') {
       input = el('input', { type: 'search', id, placeholder: c.label, value: f[c.k] });
-      let t; input.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { f[c.k] = input.value; pintar(id); }, 250); });
+      let t; input.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { f[c.k] = input.value; repintar(id); }, 250); });
+    } else if (c.tipo === 'month') {
+      input = el('input', { type: 'month', id, value: f[c.k], style: 'max-width:150px;' });
+      input.addEventListener('change', () => { f[c.k] = input.value; repintar(); });
     } else {
       input = el('select', { id }, c.opciones.map(([v, txt]) => el('option', { value: v }, txt)));
       input.value = f[c.k];
-      input.addEventListener('change', () => { f[c.k] = input.value; pintar(); });
+      input.addEventListener('change', () => { f[c.k] = input.value; repintar(); });
     }
     barra.append(el('label', { class: 'ctrl-flt' }, [el('span', {}, c.label), input]));
   });
   const n = Object.values(f).filter(Boolean).length;
-  if (n) barra.append(el('button', { type: 'button', class: 'btn btn-tertiary btn-sm', onclick: () => { Object.keys(f).forEach((k) => { f[k] = ''; }); pintar(); } }, `✕ Limpiar filtros (${n})`));
+  if (n) barra.append(el('button', { type: 'button', class: 'btn btn-tertiary btn-sm', onclick: () => { Object.keys(f).forEach((k) => { f[k] = ''; }); repintar(); } }, `✕ Limpiar filtros (${n})`));
   return barra;
 }
 const opcionesPropiedad = () => [['', 'Todos los inmuebles'], ...[...new Map(recibos.map((r) => [r.propiedad_id, r.propiedad?.nombre_referencial ?? '—'])).entries()].sort((a, b) => a[1].localeCompare(b[1]))];
@@ -141,6 +149,7 @@ function pintar(focoId) {
   cont.append(el('h3', { class: 'ctrl-h' }, '📅 Calendario de vencimientos y pagos'));
   const fv = filtros.venc;
   cont.append(barraFiltros('venc', [
+    { k: 'mes', label: 'Mes de vencimiento', tipo: 'month' },
     { k: 'estado', label: 'Estado', tipo: 'select', opciones: [['', 'Pendientes (todos)'], ['vencidos', 'Vencidos'], ['7d', 'Vencen en 7 días'], ['30d', 'Vencen en 30 días'], ['sinfecha', 'Sin fecha'], ['pagados', 'Ya pagados']] },
     { k: 'propiedad', label: 'Inmueble', tipo: 'select', opciones: opcionesPropiedad() },
     { k: 'servicio', label: 'Servicio', tipo: 'select', opciones: opcionesServicio(false) },
@@ -156,7 +165,8 @@ function pintar(focoId) {
     return true;
   };
   const qv = fv.q.trim().toLowerCase();
-  const filasPend = base.filter((r) => enRango(r) && (!fv.propiedad || r.propiedad_id === fv.propiedad) && (!fv.servicio || r.tipo_servicio_id === fv.servicio)
+  const delMesVenc = (r) => !fv.mes || String(r.fecha_vencimiento_recibo ?? '').slice(0, 7) === fv.mes;
+  const filasPend = base.filter((r) => enRango(r) && delMesVenc(r) && (!fv.propiedad || r.propiedad_id === fv.propiedad) && (!fv.servicio || r.tipo_servicio_id === fv.servicio)
     && (!qv || `${r.tipo_servicio?.nombre} ${r.propiedad?.nombre_referencial} ${r.cuenta_servicio?.nombre ?? ''} ${r.cuenta_servicio?.codigo ?? ''} ${r.nro_suministro ?? ''} ${r.periodo}`.toLowerCase().includes(qv)))
     .sort((a, b) => (a.fecha_vencimiento_recibo ?? '9999').localeCompare(b.fecha_vencimiento_recibo ?? '9999'));
   const dm = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
@@ -167,61 +177,11 @@ function pintar(focoId) {
       `${esc(r.tipo_servicio?.nombre)}${esc(nombreCuenta(r))}${esInterno(r.tipo_servicio_id) ? ' <span class="ctrl-tag">interno</span>' : ''}`,
       esc(r.propiedad?.nombre_referencial), rango(r), esc(r.nro_recibo || '—'), esc(r.nro_suministro || '—'), formatCurrency(r.monto_total_recibo), chipVenc(r),
       botonPagar(r),
-    ]), Object.values(fv).some(Boolean) ? 'Ningún recibo coincide con los filtros.' : 'No hay recibos pendientes. 🎉'));
+    ]), Object.values(fv).some(Boolean) ? 'Ningún recibo coincide con los filtros. Limpia los filtros para ver todos los meses.' : 'No hay recibos pendientes. 🎉'));
   if (filasPend.length) {
     const tot = r2(filasPend.reduce((a, r) => a + Number(r.monto_total_recibo || 0), 0));
     cont.append(el('div', { class: 'ctrl-resumen' }, `${filasPend.length} recibo(s) · total ${formatCurrency(tot)}`));
   }
-
-  /* 2) Cobertura: ¿lo cobrado a inquilinos cubre el recibo? (totales + detalle por inquilino) */
-  cont.append(el('h3', { class: 'ctrl-h' }, `⚖️ ¿Lo cobrado cubre los recibos? · ${periodoSel}`));
-  const fc = filtros.cob;
-  cont.append(barraFiltros('cob', [
-    { k: 'propiedad', label: 'Inmueble', tipo: 'select', opciones: opcionesPropiedad() },
-    { k: 'servicio', label: 'Servicio', tipo: 'select', opciones: opcionesServicio(true) },
-    { k: 'cobertura', label: 'Resultado', tipo: 'select', opciones: [['', 'Todos'], ['falta', 'Falta cubrir (lo asumes tú)'], ['exacto', 'Cubre exacto'], ['sobra', 'Cobrado de más'], ['sincalc', 'Aún sin calcular']] },
-    { k: 'q', label: 'Buscar inquilino, sección…', tipo: 'text' },
-  ]));
-  const fDe = (r) => facturado.get(claveRecibo(r)) ?? { facturado: 0, cobrado: 0, filas: [] };
-  const qc = fc.q.trim().toLowerCase();
-  const delMes = recibos.filter((r) => r.periodo === periodoSel && !esInterno(r.tipo_servicio_id)).filter((r) => {
-    if (fc.propiedad && r.propiedad_id !== fc.propiedad) return false;
-    if (fc.servicio && r.tipo_servicio_id !== fc.servicio) return false;
-    const f = fDe(r); const dif = r2(Number(r.monto_total_recibo) - f.facturado);
-    if (fc.cobertura === 'sincalc' && f.filas.length) return false;
-    if (fc.cobertura === 'falta' && !(f.filas.length && dif > 0.01)) return false;
-    if (fc.cobertura === 'sobra' && !(f.filas.length && dif < -0.01)) return false;
-    if (fc.cobertura === 'exacto' && !(f.filas.length && Math.abs(dif) <= 0.01)) return false;
-    if (qc && !`${r.propiedad?.nombre_referencial} ${r.tipo_servicio?.nombre} ${nombreCuenta(r)} ${f.filas.map((x) => `${x.inquilino} ${x.seccion}`).join(' ')}`.toLowerCase().includes(qc)) return false;
-    return true;
-  });
-  const totRec = r2(delMes.reduce((s, r) => s + Number(r.monto_total_recibo || 0), 0));
-  const totFac = r2(delMes.reduce((s, r) => s + fDe(r).facturado, 0));
-  const totCob = r2(delMes.reduce((s, r) => s + fDe(r).cobrado, 0));
-  const totDif = r2(totRec - totFac);
-  if (delMes.length) {
-    cont.append(el('div', { class: 'ctrl-cards' }, [
-      tarjeta('Pagas en recibos', delMes.length, formatCurrency(totRec), ''),
-      tarjeta('Facturado a inquilinos', '', formatCurrency(totFac), totFac >= totRec - 0.01 ? '' : 'warn'),
-      tarjeta(totDif > 0.01 ? 'Falta cubrir (lo asumes tú)' : (totDif < -0.01 ? 'Cobrado de más' : 'Cubre exacto'), totRec > 0 ? `${Math.round((totFac / totRec) * 100)}%` : '—', formatCurrency(Math.abs(totDif)), totDif > 0.01 ? 'danger' : ''),
-      tarjeta('Ya cobrado', '', formatCurrency(totCob), ''),
-    ]));
-  }
-  const filasCob = [];
-  delMes.forEach((r) => {
-    const f = fDe(r);
-    const dif = r2(Number(r.monto_total_recibo) - f.facturado);
-    const clase = dif > 0.01 ? 'ctrl-neg' : (dif < -0.01 ? 'ctrl-pos' : '');
-    filasCob.push([`<b>${esc(r.propiedad?.nombre_referencial)}</b>`, `<b>${esc(r.tipo_servicio?.nombre)}${esc(nombreCuenta(r))}</b>`,
-      `<b>${formatCurrency(r.monto_total_recibo)}</b>`, f.filas.length ? `<b>${formatCurrency(f.facturado)}</b>` : '—',
-      `<span class="${clase}" title="Recibo − facturado. Positivo: lo asume el propietario; negativo: se cobró de más"><b>${f.filas.length ? formatCurrency(dif) : '—'}</b></span>`,
-      formatCurrency(f.cobrado), formatCurrency(r2(f.facturado - f.cobrado)), chipVenc(r)]);
-    f.filas.sort((a, b) => a.inquilino.localeCompare(b.inquilino)).forEach((x) => {
-      filasCob.push([`<span style="color:var(--gray-500);">&nbsp;&nbsp;↳ ${esc(x.inquilino)}</span>`, `<span style="color:var(--gray-500);">${esc(x.seccion)}</span>`, '', `<span style="color:var(--gray-600);">${formatCurrency(x.importe)}</span>`, '', `<span style="color:var(--gray-600);">${formatCurrency(x.cobrado)}</span>`, `<span style="color:var(--gray-600);">${formatCurrency(r2(x.importe - x.cobrado))}</span>`, '']);
-    });
-  });
-  cont.append(tabla(['Propiedad / inquilino', 'Servicio / sección', 'Recibo', 'Facturado a inquilinos', 'Diferencia', 'Cobrado', 'Por cobrar', 'Pago del recibo'],
-    filasCob, Object.values(fc).some(Boolean) ? 'Ningún recibo coincide con los filtros.' : 'No hay recibos de luz/agua registrados en este periodo.'));
 
   /* 3) Servicios internos */
   cont.append(el('h3', { class: 'ctrl-h' }, '🏢 Servicios internos (no se cobran a inquilinos)'));
@@ -291,19 +251,58 @@ function abrirPago(r) {
   const monto = el('input', { type: 'number', step: '0.01', value: String(r.monto_total_recibo ?? '') });
   const medio = el('select', {}, ['Transferencia', 'Efectivo', 'Yape / Plin', 'Débito automático', 'Tarjeta', 'Otro'].map((m) => el('option', { value: m }, m)));
   const nop = el('input', { type: 'text', placeholder: 'N° de operación (opcional)' });
+  // Sin `accept`: el voucher llega como foto, captura, PDF del banco o Excel del proveedor.
+  const archivo = el('input', { type: 'file' });
+  const aviso = el('div', { class: 'subtitle', style: 'margin-top:4px; font-size:12px;' }, '');
+  archivo.addEventListener('change', () => {
+    const a = archivo.files?.[0];
+    aviso.textContent = a ? `${a.name} · ${(a.size / 1024 / 1024).toFixed(1)} MB` : '';
+    if (a && a.size > MAX_ADJUNTO_MB * 1024 * 1024) { aviso.textContent = `${a.name} pesa más de ${MAX_ADJUNTO_MB} MB. Elige uno más liviano.`; }
+  });
+  const yaTiene = r.comprobante_url
+    ? el('p', { class: 'subtitle', style: 'margin-bottom:8px; font-size:12px;' }, ['Ya tiene un comprobante adjunto. ', enlaceComprobante(r.comprobante_url), ' Si subes otro, lo reemplaza.'])
+    : null;
+
   modal(`💳 Pago · ${r.tipo_servicio?.nombre ?? ''} ${r.periodo}`, [
     el('p', { class: 'subtitle', style: 'margin-bottom:10px;' }, `${r.propiedad?.nombre_referencial ?? ''}${nombreCuenta(r)} · Recibo ${formatCurrency(r.monto_total_recibo)}`),
     campo('Fecha de pago', fecha), campo('Monto pagado', monto), campo('Medio de pago', medio), campo('N° operación', nop),
+    ...(yaTiene ? [yaTiene] : []),
+    campo('Comprobante (foto, PDF, cualquier archivo)', el('div', {}, [archivo, aviso])),
   ], async () => {
     if (!fecha.value) throw new Error('Falta la fecha');
+    const adj = archivo.files?.[0] ?? null;
+    if (adj && adj.size > MAX_ADJUNTO_MB * 1024 * 1024) throw new Error(`El archivo supera los ${MAX_ADJUNTO_MB} MB.`);
+
+    // El adjunto se sube antes de tocar la BD: si falla la subida, el recibo no
+    // queda marcado como pagado apuntando a un archivo que no existe.
+    let comprobante = r.comprobante_url ?? null;
+    if (adj) comprobante = await uploadArchivo(adj, `recibos/${r.id}`);
+
     const base = { estado_pago: 'pagado', fecha_pago: fecha.value };
-    try { await updateReciboGeneral(r.id, { ...base, monto_pagado: Number(monto.value) || null, medio_pago: medio.value, n_operacion: nop.value.trim() || null }); } catch (err) {
-      // Si el SQL 35 aún no se corrió, igual se marca como pagado (lo primordial no se bloquea).
+    const completo = { ...base, monto_pagado: Number(monto.value) || null, medio_pago: medio.value, n_operacion: nop.value.trim() || null, comprobante_url: comprobante };
+    try { await updateReciboGeneral(r.id, completo); } catch (err) {
+      // Si falta correr el SQL 35 o el 45, igual se marca como pagado (lo primordial no se bloquea).
+      console.warn('Guardado reducido; ¿faltan los SQL 35/45?', err);
       await updateReciboGeneral(r.id, base);
+      if (adj) showToast('El pago se guardó, pero el comprobante no: falta correr el SQL 45.', 'warning', 7000);
     }
     showToast('Pago registrado.', 'success');
     await renderControl();
   }, 'Marcar pagado');
+}
+
+const MAX_ADJUNTO_MB = 15;
+
+// El bucket es privado: el enlace se firma al momento de hacer clic, así no se
+// generan decenas de URLs firmadas cada vez que se repinta la tabla.
+function enlaceComprobante(path) {
+  const a = el('a', { href: '#', style: 'text-decoration:underline;' }, 'Ver');
+  a.addEventListener('click', async (e) => {
+    e.preventDefault();
+    try { const url = await getSignedUrl(path); if (url) window.open(url, '_blank', 'noopener'); }
+    catch (err) { console.error(err); showToast('No se pudo abrir el comprobante.', 'error'); }
+  });
+  return a;
 }
 
 function abrirPlan(c) {
@@ -350,4 +349,77 @@ async function generarEsperados() {
     showToast(`${faltan.length} recibo(s) esperado(s) generado(s).`, 'success');
     await renderControl();
   } catch (err) { console.error(err); showToast('No se pudieron generar los recibos esperados.', 'error'); }
+}
+
+/* ============================= Pestaña "Cobertura" =============================
+ * Vive en su propia pestaña porque responde otra pregunta que el calendario:
+ * no "qué debo pagar" sino "lo que le cobré a los inquilinos alcanza para el
+ * recibo, o estoy poniendo plata de mi bolsillo".
+ * ============================================================================ */
+export async function renderCobertura() {
+  const cont = qs('#cobertura-contenido');
+  if (!cont) return;
+  if (!enlazadoCob) {
+    enlazadoCob = true;
+    const inp = qs('#cobertura-periodo');
+    if (inp) { inp.value = periodoCob; inp.addEventListener('change', () => { periodoCob = inp.value || periodoHoy(); pintarCobertura(); }); }
+  }
+  cont.innerHTML = '<div class="skeleton" style="height:80px;"></div>';
+  try { await cargar(); pintarCobertura(); } catch (err) { console.error(err); cont.innerHTML = '<p class="subtitle">No se pudo cargar la cobertura.</p>'; }
+}
+
+function pintarCobertura(focoId) {
+  const cont = qs('#cobertura-contenido');
+  if (!cont) return;
+  cont.innerHTML = '';
+  /* 2) Cobertura: ¿lo cobrado a inquilinos cubre el recibo? (totales + detalle por inquilino) */
+  
+  const fc = filtros.cob;
+  cont.append(barraFiltros('cob', [
+    { k: 'propiedad', label: 'Inmueble', tipo: 'select', opciones: opcionesPropiedad() },
+    { k: 'servicio', label: 'Servicio', tipo: 'select', opciones: opcionesServicio(true) },
+    { k: 'cobertura', label: 'Resultado', tipo: 'select', opciones: [['', 'Todos'], ['falta', 'Falta cubrir (lo asumes tú)'], ['exacto', 'Cubre exacto'], ['sobra', 'Cobrado de más'], ['sincalc', 'Aún sin calcular']] },
+    { k: 'q', label: 'Buscar inquilino, sección…', tipo: 'text' },
+  ]));
+  const fDe = (r) => facturado.get(claveRecibo(r)) ?? { facturado: 0, cobrado: 0, filas: [] };
+  const qc = fc.q.trim().toLowerCase();
+  const delMes = recibos.filter((r) => r.periodo === periodoCob && !esInterno(r.tipo_servicio_id)).filter((r) => {
+    if (fc.propiedad && r.propiedad_id !== fc.propiedad) return false;
+    if (fc.servicio && r.tipo_servicio_id !== fc.servicio) return false;
+    const f = fDe(r); const dif = r2(Number(r.monto_total_recibo) - f.facturado);
+    if (fc.cobertura === 'sincalc' && f.filas.length) return false;
+    if (fc.cobertura === 'falta' && !(f.filas.length && dif > 0.01)) return false;
+    if (fc.cobertura === 'sobra' && !(f.filas.length && dif < -0.01)) return false;
+    if (fc.cobertura === 'exacto' && !(f.filas.length && Math.abs(dif) <= 0.01)) return false;
+    if (qc && !`${r.propiedad?.nombre_referencial} ${r.tipo_servicio?.nombre} ${nombreCuenta(r)} ${f.filas.map((x) => `${x.inquilino} ${x.seccion}`).join(' ')}`.toLowerCase().includes(qc)) return false;
+    return true;
+  });
+  const totRec = r2(delMes.reduce((s, r) => s + Number(r.monto_total_recibo || 0), 0));
+  const totFac = r2(delMes.reduce((s, r) => s + fDe(r).facturado, 0));
+  const totCob = r2(delMes.reduce((s, r) => s + fDe(r).cobrado, 0));
+  const totDif = r2(totRec - totFac);
+  if (delMes.length) {
+    cont.append(el('div', { class: 'ctrl-cards' }, [
+      tarjeta('Pagas en recibos', delMes.length, formatCurrency(totRec), ''),
+      tarjeta('Facturado a inquilinos', '', formatCurrency(totFac), totFac >= totRec - 0.01 ? '' : 'warn'),
+      tarjeta(totDif > 0.01 ? 'Falta cubrir (lo asumes tú)' : (totDif < -0.01 ? 'Cobrado de más' : 'Cubre exacto'), totRec > 0 ? `${Math.round((totFac / totRec) * 100)}%` : '—', formatCurrency(Math.abs(totDif)), totDif > 0.01 ? 'danger' : ''),
+      tarjeta('Ya cobrado', '', formatCurrency(totCob), ''),
+    ]));
+  }
+  const filasCob = [];
+  delMes.forEach((r) => {
+    const f = fDe(r);
+    const dif = r2(Number(r.monto_total_recibo) - f.facturado);
+    const clase = dif > 0.01 ? 'ctrl-neg' : (dif < -0.01 ? 'ctrl-pos' : '');
+    filasCob.push([`<b>${esc(r.propiedad?.nombre_referencial)}</b>`, `<b>${esc(r.tipo_servicio?.nombre)}${esc(nombreCuenta(r))}</b>`,
+      `<b>${formatCurrency(r.monto_total_recibo)}</b>`, f.filas.length ? `<b>${formatCurrency(f.facturado)}</b>` : '—',
+      `<span class="${clase}" title="Recibo − facturado. Positivo: lo asume el propietario; negativo: se cobró de más"><b>${f.filas.length ? formatCurrency(dif) : '—'}</b></span>`,
+      formatCurrency(f.cobrado), formatCurrency(r2(f.facturado - f.cobrado)), chipVenc(r)]);
+    f.filas.sort((a, b) => a.inquilino.localeCompare(b.inquilino)).forEach((x) => {
+      filasCob.push([`<span style="color:var(--gray-500);">&nbsp;&nbsp;↳ ${esc(x.inquilino)}</span>`, `<span style="color:var(--gray-500);">${esc(x.seccion)}</span>`, '', `<span style="color:var(--gray-600);">${formatCurrency(x.importe)}</span>`, '', `<span style="color:var(--gray-600);">${formatCurrency(x.cobrado)}</span>`, `<span style="color:var(--gray-600);">${formatCurrency(r2(x.importe - x.cobrado))}</span>`, '']);
+    });
+  });
+  cont.append(tabla(['Propiedad / inquilino', 'Servicio / sección', 'Recibo', 'Facturado a inquilinos', 'Diferencia', 'Cobrado', 'Por cobrar', 'Pago del recibo'],
+    filasCob, Object.values(fc).some(Boolean) ? 'Ningún recibo coincide con los filtros.' : 'No hay recibos de luz/agua registrados en este periodo.'));
+  if (focoId) { const inp = document.getElementById(focoId); if (inp) { inp.focus(); const n = inp.value.length; try { inp.setSelectionRange(n, n); } catch { /* search no admite selección */ } } }
 }

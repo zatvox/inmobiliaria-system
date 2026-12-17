@@ -77,7 +77,17 @@
       <header class="topbar">
         <div style="display:flex; align-items:center; gap:12px;">
           <button class="sidebar-toggle" aria-label="Abrir menú">☰</button>
-          <span class="topbar-title">Cobranzas y Pagos</span>
+          <div class="tabs">
+            <button class="tab-btn active" data-tab="todas">Todas</button>
+            <button class="tab-btn" data-tab="alquiler">Alquiler</button>
+            <button class="tab-btn" data-tab="venta">Venta</button>
+            <button class="tab-btn" data-tab="garantia">Garantías</button>
+            <button class="tab-btn" data-tab="servicio">Servicios</button>
+            <button class="tab-btn" data-tab="mantenimiento">Mantenimiento</button>
+            <button class="tab-btn" data-tab="prestamo">Préstamos</button>
+            <button class="tab-btn tab-abonos" data-tab="abonos">🧾 Abonos</button>
+            <button class="tab-btn" data-tab="papeles">🗄️ Control de papeles</button>
+          </div>
         </div>
         <div class="topbar-user">
           <div class="user-chip">
@@ -99,17 +109,6 @@
           <div class="kpi-card"><div class="kpi-label">Cobrado este mes</div><div class="kpi-value" id="kpi-cobrado" style="color:var(--color-success);">—</div></div>
         </div>
 
-        <div class="tabs">
-          <button class="tab-btn active" data-tab="todas">Todas</button>
-          <button class="tab-btn" data-tab="alquiler">Alquiler</button>
-          <button class="tab-btn" data-tab="venta">Venta</button>
-          <button class="tab-btn" data-tab="garantia">Garantías</button>
-          <button class="tab-btn" data-tab="servicio">Servicios</button>
-          <button class="tab-btn" data-tab="mantenimiento">Mantenimiento</button>
-          <button class="tab-btn" data-tab="prestamo">Préstamos</button>
-          <button class="tab-btn tab-abonos" data-tab="abonos">🧾 Abonos</button>
-          <button class="tab-btn" data-tab="papeles">🗄️ Control de papeles</button>
-        </div>
 
         <div id="vista-cuotas">
         <div class="filtros-bar" style="display:flex; gap:12px; flex-wrap:wrap; align-items:center;">

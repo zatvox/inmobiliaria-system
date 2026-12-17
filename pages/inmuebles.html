@@ -43,7 +43,10 @@
       <header class="topbar">
         <div style="display:flex; align-items:center; gap:12px;">
           <button class="sidebar-toggle" aria-label="Abrir menú">☰</button>
-          <span class="topbar-title">Inmuebles</span>
+          <div class="tabs">
+            <button class="tab-btn active" data-tab="secciones">Secciones</button>
+            <button class="tab-btn" data-tab="fotos">Fotos</button>
+          </div>
         </div>
         <div class="topbar-user">
           <div class="user-chip">
@@ -91,10 +94,6 @@
 
           <div class="card" id="detail-info-card" style="margin-bottom:20px;"></div>
 
-          <div class="tabs">
-            <button class="tab-btn active" data-tab="secciones">Secciones</button>
-            <button class="tab-btn" data-tab="fotos">Fotos</button>
-          </div>
 
           <div id="tab-secciones">
             <div class="page-header" style="margin-bottom:12px;">

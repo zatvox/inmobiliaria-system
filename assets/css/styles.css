@@ -156,7 +156,40 @@ select:focus-visible, textarea:focus-visible, [tabindex]:focus-visible {
   z-index: 30;
 }
 .topbar-title { font-family: var(--font-heading); font-weight: 700; font-size: var(--fs-lg); color: var(--gray-900); }
-.topbar-user { display: flex; align-items: center; gap: var(--space-3); }
+.topbar-user { display: flex; align-items: center; gap: var(--space-3); flex: 0 0 auto; }
+
+/* Pestañas dentro del topbar ------------------------------------------------
+   Los módulos con pestañas las muestran aquí, en el espacio que antes ocupaba
+   el nombre del módulo: ese nombre ya se sabe por el menú lateral, así que era
+   espacio muerto. El contenido arranca más arriba y se gana una franja de alto.
+   El bloque de la izquierda tiene que poder encogerse (min-width:0) o el
+   scroll horizontal de las pestañas nunca se activa y empujan al usuario. */
+.topbar > div:first-child { min-width: 0; flex: 1 1 auto; }
+.topbar .tabs {
+  border-bottom: none;
+  margin-bottom: 0;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  height: var(--header-height);
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+.topbar .tabs::-webkit-scrollbar { display: none; }
+.topbar .tabs .tab-btn {
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+  padding: 0 var(--space-3);
+  margin-bottom: -1px;          /* la línea activa se monta sobre el borde del topbar */
+}
+
+@media (max-width: 768px) {
+  /* En celular el chip de usuario se come el ancho; las pestañas mandan. */
+  .topbar .user-chip > div:last-child { display: none; }
+  .topbar .tabs .tab-btn { padding: 0 var(--space-2); font-size: var(--fs-xs, 12px); }
+}
 .user-chip {
   display: flex; align-items: center; gap: var(--space-2);
   font-size: var(--fs-sm);

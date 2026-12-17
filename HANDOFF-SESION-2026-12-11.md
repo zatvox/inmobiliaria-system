@@ -157,3 +157,172 @@ inquilinos manda el DNI en PDF, y el contrato solo sabe insertar imágenes.
 **Verificado:** `node --check` en los 7 archivos; simulación del cuadro con el caso real
 (renta 1,450 + luz con suministro propio 9999911 + agua fija 40 + mantenimiento 40 = total fijo
 1,530.00). **No probado en navegador:** el recorte de blancos y el render del cuadro.
+
+## 9. App móvil: adjuntar archivos + informe PDF de mantenimiento (2026-12-12)
+
+**Bug corregido — no se podía adjuntar ningún archivo** (`mobile-app/src/foto.js`).
+Síntomas: `Missing 'READ' permission for accessing the file` con la API nueva de expo-file-system,
+y `java.io.IOException: … isn't readable` con la antigua. Los dos son el mismo problema.
+
+**Diagnóstico equivocado la primera vez:** se atribuyó a URIs `content://` de Drive o Descargas y
+se resolvió con una cascada de tres intentos (lectura directa → copiar a caché → leer base64 con
+la API antigua). Siguió fallando, porque **los tres pasaban por expo-file-system**, que es la capa
+que bloquea.
+
+**Causa real:** expo-file-system solo permite leer dentro de la carpeta asignada al proyecto. En
+Expo Go esa carpeta es `.../ExperienceData/<proyecto>/`, pero DocumentPicker deja su copia en la
+caché COMPARTIDA de Expo Go (`/data/user/0/host.exp.exponent/cache/DocumentPicker/…`), que queda
+fuera. No es un permiso de Android y no depende del origen del archivo: fallaba igual con un
+`.jpeg` local ya copiado. En una build propia el paquete pasa a ser `com.luispaz.inmobiliaria` y
+esa caché sí es de la app, así que ahí el problema no aparece — pero había que resolverlo para
+poder seguir probando en Expo Go.
+
+**Solución** (`mobile-app/src/leer-uri.js`, nuevo): `base64DesdeUri(uri)` con XMLHttpRequest +
+FileReader. No consulta la capa de permisos de expo-file-system: va por el stack nativo y lee
+igual `file://`, `content://` y `https://`, en Expo Go y en build propia. `foto.js` intenta primero
+`new File(uri).bytes()` (más liviano, funciona en build propia) y cae a `base64DesdeUri`.
+`api.js` ya aceptaba `bytes` o `base64`, así que la subida no cambió.
+Afecta a los 6 FotoPicker del app (Cobrar, Lecturas, Mantenimiento ×2, Recibos ×2).
+**No hace falta `npm install`.**
+
+**Editar gastos y registros de bitácora** (`api.js` + `screens/Mantenimiento.js`):
+`editarGasto(id, mantenimientoId, p)` y `editarEvento(…)`, con `resolverAdjunto()` decidiendo el
+archivo final: `{existente}` lo deja igual, `null` borra el anterior, uno nuevo lo sube y borra el
+anterior del Storage (acordado con Luis: no acumular archivos muertos, por el aviso de cuota).
+Tocar la tarjeta ahora **edita** en vez de borrar — antes un toque sin querer iniciaba un borrado;
+el eliminar quedó dentro de la hoja. `useAdjuntoGuardado(path)` precarga el adjunto existente con
+URL firmada y lo marca `existente` para que abrir y guardar no duplique el archivo.
+
+**Informe PDF de mantenimiento** (`mobile-app/src/mantenimiento-informe.js`, nuevo):
+`informeMantenimientoHTML({m, gastos, eventos}, progreso)` arma cabecera (inmueble, sección,
+estado, problema, equipo), total con aviso de cuánto es estimado, resumen por categoría, tabla de
+gastos con comprobante, tabla de bitácora y galería de fotos. Botón "📄 Descargar informe PDF" en
+la pantalla del trabajo (`screens/Mantenimiento.js`), reutilizando `exportarHtmlPDF` de
+`reporte-export.js` (guarda en el celular y ofrece compartir).
+Las fotos van **incrustadas en base64**, no por URL: el generador de PDF no espera a que termine
+una descarga remota y el informe saldría con los recuadros vacíos. Tope de 8 fotos para que el
+archivo se pueda enviar por WhatsApp; si alguna falla se omite y se avisa en el informe.
+
+**Verificado:** los 25 archivos de `mobile-app/src` parsean (babel, jsx) y los 292 imports locales
+resuelven contra exports reales; todos los paquetes importados están en `node_modules`.
+**No verificado:** `expo export` — Metro no pasa de "Starting Metro Bundler" leyendo `node_modules`
+a través de la carpeta montada, y además necesita borrar carpetas, que está bloqueado en esta
+sesión. Desde la terminal propia de Luis no tiene esa limitación.
+**Restos de esa prueba, para borrar a mano:** `mobile-app/dist/` (vacía) y `mobile-app/export.log`
+(`dist/` ya estaba en .gitignore; se agregó `export.log`).
+
+---
+
+# SESIÓN 2026-12-17 — Control de recibos, tabs al topbar, portal público y login
+
+SQL 43 y 44 ya corridos por Luis. **Pendientes de correr: 45, 46 y 47** (47 al final, ver abajo).
+
+## 1. Control de recibos (`control-recibos.js`, `servicios.html`)
+- **Filtro de mes** en el calendario de vencimientos: filtra por `fecha_vencimiento_recibo`,
+  arranca en el mes actual y al limpiar los filtros se ven todos los meses (decisión de Luis:
+  filtro estricto, no arrastre automático de vencidos). `barraFiltros` acepta `tipo:'month'`.
+- **Adjuntar comprobante** al registrar el pago: cualquier tipo de archivo, tope 15 MB. Se sube
+  ANTES de tocar la BD, para que un recibo no quede pagado apuntando a un archivo inexistente.
+  Columna nueva `recibos_generales_servicio.comprobante_url` → **SQL 45**.
+- **"¿Lo cobrado cubre los recibos?" se mudó a su propia pestaña** (`panel-cobertura`), con su
+  propio selector de periodo (`periodoCob`). `barraFiltros` ahora elige a quién repintar según el
+  grupo, porque las dos tablas ya no comparten pantalla.
+
+## 2. Tabs en el topbar (7 módulos)
+Los `.tabs` se movieron al espacio del `.topbar-title`, que se eliminó: el nombre del módulo ya se
+sabe por el menú lateral. Afecta a cobranzas, contratos, gastos, inmuebles, oportunidades,
+reportes y servicios. CSS nuevo en `styles.css` (scroll horizontal sin barra, `min-width:0` en el
+bloque izquierdo o el scroll nunca se activa; en celular se oculta el nombre del usuario).
+Las páginas sin pestañas (configuración, documentos, personas, index) **conservan su título**:
+quitarlo dejaría el topbar vacío.
+
+## 3. Portal público (`publico/`)
+Un solo link con dos rutas, como pidió Luis:
+- `publico/index.html` — elige "¿Buscas un inmueble?" o "¿Quieres alquilar tu inmueble?"
+- `publico/busco-inmueble.html` — el form de interesados, traído del repo `alquileres`
+- `publico/registra-tu-inmueble.html` + `assets/js/registra-inmueble.js` — **form de dueños nuevo**:
+  3 pasos, solo 5 campos obligatorios (nombre, celular, distrito, tipo, precio), el resto opcional.
+  Sin datos sensibles: no pide DNI ni cuentas. Las fotos se piden después por WhatsApp — un endpoint
+  de subida abierto al público sería un problema con la cuota de Storage ya avisada.
+  Al terminar NO ve los disponibles (son de otros dueños): solo el historial de alquilados y el
+  aviso de revisión en 24 h.
+- `pages/busco-inmueble.html` quedó como **redirección** (no se borró): su link ya se compartió con
+  decenas de personas por WhatsApp y Messenger.
+- **SQL 46**: tabla `propietarios_leads` + RPC `public_registrar_propietario` (SECURITY DEFINER,
+  honeypot y 1 ficha por celular cada 2 min, igual que interesados).
+- **Pestaña "Propietarios"** en la pantalla Interesados (`assets/js/propietarios.js`): lista, busca,
+  filtra por estado, cambia estado y elimina. Sin esto el formulario guardaba datos invisibles.
+
+## 4. Login (`pages/login.html`, `auth.js`, `config.js`)
+Pantalla rehecha: contraseña + enlace de acceso + olvidé mi contraseña + definir contraseña nueva.
+**Sin registro**: el sistema es de uso privado de Luis. En su lugar, un pie que enlaza a
+`https://zatvox.github.io/qr-personal-web/pages/perfil.html?u=luis-paz`.
+`auth.js` suma `requestPasswordReset`, `updatePassword` y `onPasswordRecovery` (el token de
+recuperación viaja en el hash y la librería lo consume antes de que la página pueda leerlo: el
+evento `PASSWORD_RECOVERY` es la única forma fiable de detectarlo).
+
+### App móvil: login obligatorio
+Al cerrar `anon` la app **moriría**, porque hablaba con Supabase solo con la clave pública.
+`mobile-app/src/api.js` ahora persiste la sesión en AsyncStorage y expone `iniciarSesion`,
+`cerrarSesion`, `sesionActual` y `alCambiarSesion`. `App.js` muestra
+`src/screens/Login.js` mientras no haya sesión. `Field` acepta `secureTextEntry`.
+
+### SQL 47 — cerrar el acceso anónimo
+Recorre TODAS las tablas de `public` en bucle (no una lista escrita a mano: una tabla olvidada
+quedaría abierta a internet), borra las políticas `dev_anon_all`, crea `auth_all` para
+`authenticated` y revoca los GRANT de `anon`. Los RPC `public_*` siguen con GRANT porque son
+SECURITY DEFINER: son la única puerta de los formularios. La política de fotos del SQL 41 no se
+toca (acota la lectura anónima a secciones disponibles/en_alquiler/alquilado).
+
+**ORDEN DE ACTIVACIÓN** (documentado también en `config.js`, hacerlo al revés deja a Luis fuera):
+1. Crear el usuario en Supabase → Authentication → Users
+2. `insert into usuarios_roles (...) values ('<uuid>', 'administrador', 'Luis Paz');`
+3. Agregar la URL de login.html a Redirect URLs
+4. `AUTH_ENABLED = true` en config.js y subir
+5. Probar que se entra
+6. **Recién ahí** correr el SQL 47
+
+## Verificado
+`node --check` en todo el JS web tocado; 28 archivos y 325 imports de la app móvil sin problemas;
+`<div>` balanceados en las 17 páginas; IDs del form de dueños coinciden con su JS.
+**No verificado en navegador** (requiere push): nada de esta sesión.
+
+## Pendiente
+- Repo `alquileres`: dejar una redirección a `publico/busco-inmueble.html` o seguirá sirviendo la
+  copia vieja del formulario.
+- Botón "Cerrar sesión" en Ajustes de la app móvil.
+- Landing público (Luis lo dejó para más adelante).
+
+## Revisión en Live Server (2026-12-17, antes del push)
+
+Probado en `http://127.0.0.1:5500/` con los SQL 45 y 46 ya corridos.
+
+**Funciona:**
+- Tabs en el topbar (cobranzas 9, servicios 7, interesados 2) sin desbordes.
+- Filtro de mes del calendario: con `2026-12` muestra 6 recibos, todos de diciembre
+  (S/ 3,742.70); al limpiar filtros pasa a 40 filas repartidas en jul–dic. Es el
+  comportamiento que pidió Luis (estricto por defecto, todo al limpiar).
+- Pestaña "¿Cubre los recibos?" con su propio periodo: 17 filas, tarjetas calculando
+  (82 % cubierto, falta S/ 409.12). La tabla ya no está en Control.
+- Modal de pago con el campo de archivo sin restricción de tipo (`accept` vacío).
+- Portal público: selector de dos rutas, form de dueños con validaciones por paso y 43
+  distritos; al enviar muestra el aviso de 24 h y SOLO el historial de alquilados.
+- `pages/busco-inmueble.html` redirige a `publico/busco-inmueble.html`.
+- `usuarios_roles` ya tiene fila para `luis.paz.vilca@gmail.com` (a4aa0db3-…) como
+  administrador: el paso 2 de la activación del login ya está hecho.
+
+**Dos cosas corregidas en la revisión:**
+1. El aviso de modo desarrollo se posicionaba en `top:12px` y tapaba las pestañas recién
+   movidas al topbar. Ahora va debajo del topbar (`main.js`).
+2. **SQL 48 (nuevo, hay que correrlo):** `propietarios_leads` quedó con política solo
+   para `authenticated`, previendo el SQL 47. Pero con AUTH_ENABLED en false el sistema
+   entra como `anon`: los registros SE GUARDAN (el RPC es SECURITY DEFINER y no pasa por
+   RLS) pero la pestaña Propietarios los ve vacíos. Se comprobó llamando dos veces al RPC
+   con el mismo celular: devolvió el mismo id, o sea la fila existe. El SQL 48 agrega la
+   `dev_anon_all` temporal que el SQL 47 borra sola.
+
+**Dato de prueba a borrar:** quedó al menos una ficha "PRUEBA Claude Borrar" (celular
+999000111, id d3624eb0-002a-445f-b5ba-fe263c0c19fc). Tras correr el SQL 48 aparece en la
+pestaña Propietarios y se borra con el botón 🗑️ de su fila.
+
+**No probado:** app móvil (necesita Expo), login real (necesita AUTH_ENABLED=true).

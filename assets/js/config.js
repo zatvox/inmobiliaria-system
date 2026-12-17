@@ -28,6 +28,26 @@ export const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiO
  * `signIn()` ya está listo en auth.js), poner esto en `true` y correr la
  * reversión que trae dev-open-access.sql al final del archivo.
  */
+/*
+ * ⚠️  ORDEN PARA ACTIVAR EL LOGIN — hacerlo al revés deja a Luis fuera de su
+ * propio sistema, porque hoy no existe ningún usuario en Supabase Auth:
+ *
+ *   1. Supabase → Authentication → Users → Add user  (correo + contraseña)
+ *   2. SQL:  insert into usuarios_roles (usuario_id, rol, nombre_visible)
+ *            values ('<UUID del usuario>', 'administrador', 'Luis Paz');
+ *   3. Supabase → Authentication → URL Configuration → Redirect URLs:
+ *            agregar la URL de pages/login.html (local y GitHub Pages)
+ *   4. Poner AUTH_ENABLED = true aquí y subir el cambio
+ *   5. Probar que se entra con esa contraseña
+ *   6. Recién entonces correr assets/sql/47_cerrar-acceso-anonimo.sql
+ *
+ * El paso 6 va al final a propósito: cierra la puerta anónima, y si algo del
+ * login no funciona ya no habría forma de entrar. Para revertir: correr
+ * assets/sql/dev-open-access.sql y volver a poner esto en false.
+ *
+ * La app móvil ya tiene su pantalla de login (mobile-app/src/screens/Login.js)
+ * y usa el mismo usuario, así que sobrevive al paso 6.
+ */
 export const AUTH_ENABLED = false;
 
 /**

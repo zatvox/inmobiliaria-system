@@ -43,7 +43,10 @@
       <header class="topbar">
         <div style="display:flex; align-items:center; gap:12px;">
           <button class="sidebar-toggle" aria-label="Abrir menú">☰</button>
-          <span class="topbar-title">Interesados</span>
+          <div class="tabs">
+            <button class="tab-btn active" data-tab="interesados">Interesados</button>
+            <button class="tab-btn" data-tab="propietarios">Propietarios</button>
+          </div>
         </div>
         <div class="topbar-user">
           <div class="user-chip">
@@ -59,6 +62,7 @@
       </header>
 
       <main class="content">
+        <div class="tab-panel" id="panel-interesados">
         <div class="card" style="padding:16px; margin-bottom:16px;">
           <div style="display:flex; gap:12px; flex-wrap:wrap; align-items:end;">
             <div style="flex:1; min-width:260px;"><label style="font-weight:600;font-size:13px;">Link para Facebook</label>
@@ -88,6 +92,35 @@
             <th class="n"></th>
           </tr></thead>
           <tbody id="tbody"></tbody></table></div>
+        </div>
+
+        <!-- ============================== PROPIETARIOS ============================== -->
+        <div class="tab-panel" id="panel-propietarios" style="display:none;">
+          <div class="card" style="margin-bottom:16px;">
+            <div class="card-title">Dueños registrados desde el formulario público</div>
+            <p style="color:var(--gray-500); margin:0 0 12px; font-size:14px;">
+              Entran en estado <strong>En revisión</strong> porque al registrarse se les promete respuesta en 24 h.
+            </p>
+            <div class="form-field" style="max-width:420px;"><label for="link-propietarios">Link para publicar</label>
+              <input type="text" id="link-propietarios" readonly /></div>
+            <button class="btn btn-secondary" id="btn-copiar-prop">Copiar link</button>
+          </div>
+          <div class="page-header" style="gap:10px; flex-wrap:wrap; margin-bottom:12px;">
+            <input type="text" id="search-prop" placeholder="Buscar nombre, celular, distrito…" style="max-width:320px;" />
+            <select id="filter-estado-prop" style="max-width:200px;">
+              <option value="">Todos los estados</option><option value="en_revision">En revisión</option>
+              <option value="contactado">Contactado</option><option value="visitado">Visitado</option>
+              <option value="publicado">Publicado</option><option value="descartado">Descartado</option>
+            </select>
+            <span id="resumen-prop" style="align-self:center; color:var(--gray-500); font-size:13px;"></span>
+          </div>
+          <div class="table-wrap"><table class="data-table" id="tabla-prop">
+            <thead><tr>
+              <th>Registrado</th><th>Dueño</th><th>Celular</th><th>Distrito</th><th>Tipo</th>
+              <th>Pide</th><th>Detalle</th><th>Estado</th><th></th>
+            </tr></thead>
+            <tbody id="tbody-prop"></tbody></table></div>
+        </div>
       </main>
     </div>
   </div>

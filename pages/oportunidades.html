@@ -43,7 +43,11 @@
       <header class="topbar">
         <div style="display:flex; align-items:center; gap:12px;">
           <button class="sidebar-toggle" aria-label="Abrir menú">☰</button>
-          <span class="topbar-title">Oportunidades</span>
+          <div class="tabs">
+            <button class="tab-btn active" data-tab="venta">Venta</button>
+            <button class="tab-btn" data-tab="alquiler">Alquiler</button>
+            <button class="btn btn-primary" id="btn-nueva-oportunidad" data-admin-only style="margin-left:auto; align-self:center;">+ Nueva oportunidad</button>
+          </div>
         </div>
         <div class="topbar-user">
           <div class="user-chip">
@@ -59,11 +63,6 @@
       </header>
 
       <main class="content">
-        <div class="tabs">
-          <button class="tab-btn active" data-tab="venta">Venta</button>
-          <button class="tab-btn" data-tab="alquiler">Alquiler</button>
-          <button class="btn btn-primary" id="btn-nueva-oportunidad" data-admin-only style="margin-left:auto; align-self:center;">+ Nueva oportunidad</button>
-        </div>
 
         <div style="display:flex; gap:12px; margin-bottom:16px; flex-wrap:wrap;">
           <input type="text" id="search-input" placeholder="Buscar por nombre, sección o propiedad…" style="max-width:320px;" />

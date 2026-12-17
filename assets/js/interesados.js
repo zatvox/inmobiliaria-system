@@ -3,6 +3,7 @@ import { initShell } from './main.js';
 import { supabase } from './supabase-client.js';
 import { qs, el, formatDate, showToast, confirmAction } from './utils.js';
 import { normalizarTelefono } from './whatsapp.js';
+import { renderPropietarios } from './propietarios.js';
 
 let filas = [];
 const ESTADOS = ['nuevo', 'contactado', 'visita', 'descartado', 'cerrado'];
@@ -114,3 +115,14 @@ async function main() {
   await cargar();
 }
 main();
+
+/* ------------------------- Pestañas de la pantalla ------------------------- */
+// Las dos listas son dos caras del mismo trabajo: quién busca y quién ofrece.
+document.querySelectorAll('.tab-btn[data-tab]').forEach((btn) => {
+  btn.addEventListener('click', async () => {
+    const t = btn.dataset.tab;
+    document.querySelectorAll('.tab-btn[data-tab]').forEach((b) => b.classList.toggle('active', b === btn));
+    document.querySelectorAll('.tab-panel').forEach((p) => { p.style.display = p.id === `panel-${t}` ? 'block' : 'none'; });
+    if (t === 'propietarios') await renderPropietarios();
+  });
+});

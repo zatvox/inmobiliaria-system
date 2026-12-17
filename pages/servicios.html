@@ -43,7 +43,15 @@
       <header class="topbar">
         <div style="display:flex; align-items:center; gap:12px;">
           <button class="sidebar-toggle" aria-label="Abrir menú">☰</button>
-          <span class="topbar-title">Cálculo de Servicios</span>
+          <div class="tabs">
+            <button class="tab-btn active" data-tab="medidores">Medidores</button>
+            <button class="tab-btn" data-tab="lecturas">Lecturas del mes</button>
+            <button class="tab-btn" data-tab="recibos">Recibos generales</button>
+            <button class="tab-btn" data-tab="cuentas">Cuentas de servicio</button>
+            <button class="tab-btn" data-tab="calculo">Cálculo</button>
+            <button class="tab-btn" data-tab="control">Control de recibos</button>
+            <button class="tab-btn" data-tab="cobertura">¿Cubre los recibos?</button>
+          </div>
         </div>
         <div class="topbar-user">
           <div class="user-chip">
@@ -59,14 +67,6 @@
       </header>
 
       <main class="content">
-        <div class="tabs">
-          <button class="tab-btn active" data-tab="medidores">Medidores</button>
-          <button class="tab-btn" data-tab="lecturas">Lecturas del mes</button>
-          <button class="tab-btn" data-tab="recibos">Recibos generales</button>
-          <button class="tab-btn" data-tab="cuentas">Cuentas de servicio</button>
-          <button class="tab-btn" data-tab="calculo">Cálculo</button>
-          <button class="tab-btn" data-tab="control">Control de recibos</button>
-        </div>
 
         <!-- ============================= CONTROL DE RECIBOS ============================= -->
         <div class="tab-panel" id="panel-control" style="display:none;">
@@ -90,6 +90,17 @@
             <button class="btn btn-tertiary" id="btn-generar-esperados" data-admin-only title="Crea el recibo pendiente del mes para cada servicio interno con monto esperado">⚡ Generar recibos esperados del mes</button>
           </div>
           <div id="control-contenido"></div>
+        </div>
+
+        <!-- ===================== ¿LO COBRADO CUBRE LOS RECIBOS? ===================== -->
+        <div class="tab-panel" id="panel-cobertura" style="display:none;">
+          <div class="page-header" style="margin-bottom:12px; flex-wrap:wrap; gap:10px; align-items:center;">
+            <label for="cobertura-periodo" style="font-size:13px;">Periodo</label>
+            <input type="month" id="cobertura-periodo" style="max-width:160px;" />
+            <div style="flex:1 0 0; min-width:8px;"></div>
+            <span class="subtitle" style="font-size:13px;">Compara el recibo del proveedor con lo que facturaste y cobraste a los inquilinos.</span>
+          </div>
+          <div id="cobertura-contenido"></div>
         </div>
 
         <!-- ================================ MEDIDORES ================================ -->

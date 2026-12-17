@@ -71,7 +71,11 @@
       <header class="topbar">
         <div style="display:flex; align-items:center; gap:12px;">
           <button class="sidebar-toggle" aria-label="Abrir menú">☰</button>
-          <span class="topbar-title">Contratos</span>
+          <div class="tabs">
+            <button class="tab-btn active" data-tab="alquiler">Alquiler y préstamos</button>
+            <button class="tab-btn" data-tab="venta">Venta</button>
+            <button class="btn btn-primary" id="btn-nuevo-contrato" data-admin-only style="margin-left:auto; align-self:center;">+ Nuevo contrato</button>
+          </div>
         </div>
         <div class="topbar-user">
           <div class="user-chip">
@@ -87,11 +91,6 @@
       </header>
 
       <main class="content">
-        <div class="tabs">
-          <button class="tab-btn active" data-tab="alquiler">Alquiler y préstamos</button>
-          <button class="tab-btn" data-tab="venta">Venta</button>
-          <button class="btn btn-primary" id="btn-nuevo-contrato" data-admin-only style="margin-left:auto; align-self:center;">+ Nuevo contrato</button>
-        </div>
 
         <div style="margin-bottom:16px; display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
           <input type="text" id="search-input" placeholder="Buscar por inquilino/prestatario/comprador, sección o propiedad…" style="max-width:360px; flex:1; min-width:220px;" />

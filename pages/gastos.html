@@ -43,7 +43,11 @@
       <header class="topbar">
         <div style="display:flex; align-items:center; gap:12px;">
           <button class="sidebar-toggle" aria-label="Abrir menú">☰</button>
-          <span class="topbar-title">Gastos y Mantenimiento</span>
+          <div class="tabs">
+            <button class="tab-btn active" data-tab="mantenimientos">Mantenimientos</button>
+            <button class="tab-btn" data-tab="equipos">Equipos</button>
+            <button class="tab-btn" data-tab="tributos">Tributos municipales</button>
+          </div>
         </div>
         <div class="topbar-user">
           <div class="user-chip">
@@ -59,11 +63,6 @@
       </header>
 
       <main class="content">
-        <div class="tabs">
-          <button class="tab-btn active" data-tab="mantenimientos">Mantenimientos</button>
-          <button class="tab-btn" data-tab="equipos">Equipos</button>
-          <button class="tab-btn" data-tab="tributos">Tributos municipales</button>
-        </div>
 
         <!-- ============================== MANTENIMIENTOS ============================== -->
         <div class="tab-panel" id="panel-mantenimientos">
