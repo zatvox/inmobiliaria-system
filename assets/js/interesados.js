@@ -99,7 +99,7 @@ async function eliminar(r) {
 async function main() {
   const profile = await initShell('interesados');
   if (!profile) return;
-  qs('#link-publico').value = new URL('busco-inmueble.html', location.href).href;
+  qs('#link-publico').value = new URL('../publico/', location.href).href;   // el landing: una sola URL para Facebook
   qs('#btn-copiar').onclick = async () => { await navigator.clipboard.writeText(qs('#link-publico').value); showToast('Link copiado', 'success'); };
   const { data: cfg } = await supabase.from('configuracion').select('valor').eq('clave', 'interesados_whatsapp').maybeSingle();
   qs('#wa-numero').value = cfg?.valor?.numero ?? '';

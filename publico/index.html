@@ -3,58 +3,492 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Alquileres Luis Paz · Asesor inmobiliario en Lima</title>
-<meta name="description" content="¿Buscas un inmueble en alquiler o quieres alquilar el tuyo? Regístrate y te contactamos." />
+<title>Alquila sin que te tome meses · Luis Paz, asesor inmobiliario en Lima</title>
+<meta name="description" content="Registra tu inmueble o lo que buscas. Hacemos el cruce entre dueños e inquilinos en Lima. Gratis y sin compromiso." />
+<meta property="og:title" content="Alquilar no debería tomarte tres meses" />
+<meta property="og:description" content="Registra tu inmueble o lo que buscas. Nosotros hacemos el cruce. Gratis." />
+<meta property="og:type" content="website" />
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%231B3A5C'/%3E%3Ctext x='32' y='45' font-size='36' text-anchor='middle'%3E%F0%9F%8F%A2%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="../assets/css/variables.css" />
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
-  *{box-sizing:border-box}
-  body{margin:0;font-family:var(--font-body);background:var(--color-primary);min-height:100vh;
-       padding:20px 16px;color:var(--gray-900);display:flex;align-items:center;justify-content:center}
-  .wrap{max-width:560px;width:100%}
-  .hero{text-align:center;color:#fff;margin-bottom:22px}
-  .hero h1{font-size:1.5rem;margin:0 0 6px;line-height:1.25}
-  .hero p{margin:0;opacity:.85;font-size:.95rem}
-  /* Las dos rutas son botones grandes: la mayoría llega desde Facebook en celular. */
-  .opt{display:flex;align-items:center;gap:14px;width:100%;text-align:left;text-decoration:none;
-       background:#fff;border:0;border-radius:16px;padding:20px;margin-bottom:14px;color:inherit;
-       box-shadow:0 10px 30px rgba(0,0,0,.25);cursor:pointer;font:inherit;transition:transform .15s}
-  .opt:hover,.opt:focus-visible{transform:translateY(-2px)}
-  .ico{flex:0 0 52px;height:52px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:27px;background:var(--gray-100)}
-  .opt h2{font-size:1.1rem;margin:0 0 3px;color:var(--color-primary)}
-  .opt p{margin:0;font-size:.88rem;color:var(--gray-600,#4b5563);line-height:1.4}
-  .fl{margin-left:auto;font-size:1.3rem;color:var(--gray-400,#9ca3af)}
-  .pie{text-align:center;color:#fff;opacity:.7;font-size:.8rem;margin-top:20px;line-height:1.6}
-  .pie a{color:#fff}
-  @media(max-width:420px){ .opt{padding:16px;gap:11px} .ico{flex-basis:44px;height:44px;font-size:23px} }
+:root{
+  --navy:#132B45; --navy-2:#0C1C2E; --brass:#C9922F; --brass-soft:#F3E2C2;
+  --ink:#121417; --body:#4A5260; --line:#E4E7EC; --soft:#F7F8FA; --white:#fff;
+  --display:'Fraunces',Georgia,serif; --sans:'Inter',system-ui,sans-serif;
+  --wrap:1240px;
+}
+*{box-sizing:border-box} html{scroll-behavior:smooth}
+body{margin:0;font-family:var(--sans);font-size:17px;color:var(--ink);background:var(--white);-webkit-font-smoothing:antialiased;line-height:1.62}
+.wrap{max-width:var(--wrap);margin:0 auto;padding:0 26px}
+h1,h2,h3{font-family:var(--display);font-weight:700;line-height:1.1;letter-spacing:-.015em;margin:0}
+a{color:inherit}
+
+/* Barra de progreso de lectura: da sensación de avance y sube la permanencia. */
+#prog{position:fixed;top:0;left:0;height:3px;width:0;background:var(--brass);z-index:60;transition:width .1s linear}
+
+/* ---------------------------------- nav ---------------------------------- */
+.nav{position:sticky;top:0;z-index:50;background:rgba(255,255,255,.92);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.nav .wrap{display:flex;align-items:center;gap:22px;height:66px}
+.logo{display:flex;align-items:center;gap:9px;font-family:var(--display);font-weight:700;font-size:1.12rem;text-decoration:none}
+.logo i{width:30px;height:30px;border-radius:8px;background:var(--navy);color:#fff;display:grid;place-items:center;font-style:normal;font-size:15px}
+.nav nav{margin-left:auto;display:flex;align-items:center;gap:22px}
+.nav nav a{font-size:.9rem;font-weight:500;color:var(--body);text-decoration:none}
+.nav nav a:hover{color:var(--ink)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:11px;
+     font:inherit;font-weight:600;cursor:pointer;text-decoration:none;padding:16px 28px;transition:transform .15s,box-shadow .15s}
+.btn:hover{transform:translateY(-2px)}
+.btn-p{background:var(--brass);color:#20170A;box-shadow:0 6px 18px rgba(201,146,47,.3)}
+.btn-s{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.btn-ghost{background:transparent;color:var(--body);border:1px solid var(--line);padding:9px 16px;font-size:.88rem}
+.btn-sm{padding:10px 17px;font-size:.9rem}
+@media(max-width:820px){ .nav nav a.oculta-cel{display:none} }
+/* En celular el logo, "Ingresar" y el CTA no entran juntos: se recorta lo
+   accesorio y se achica el CTA, que es lo único que no puede faltar.
+   "Ingresar" sigue disponible en el pie. */
+@media(max-width:560px){
+  .nav .wrap{gap:10px;padding:0 14px}
+  .logo span{display:none}
+  .nav nav{gap:8px}
+  .nav nav .btn-ghost{display:none}
+  .nav nav .btn-sm{padding:9px 13px;font-size:.82rem}
+}
+
+/* --------------------------------- hero ---------------------------------- */
+/* Foto a sangre con velo oscuro, el patrón estándar del rubro (HomeLight,
+   Compass). La foto va en assets/img/hero.jpg; si no está, el degradado solo
+   ya se sostiene, así que la página nunca se ve rota. */
+.hero{position:relative;color:#fff;overflow:hidden;
+      min-height:min(76vh,700px);display:flex;align-items:center;padding:86px 0 104px}
+/* Respaldo dibujado con degradados: se ve siempre, debajo de las fotos. Si no
+   hay ninguna foto o aún no cargan, la portada igual se sostiene. */
+.hero::before{content:'';position:absolute;inset:0;z-index:0;
+  background-image:
+    linear-gradient(118deg, transparent 38%, rgba(255,255,255,.05) 38.2%, rgba(255,255,255,.05) 46%, transparent 46.2%),
+    linear-gradient(0deg, rgba(201,146,47,.12) 0%, transparent 46%),
+    radial-gradient(1200px 620px at 76% 18%, #2B4A6B 0%, transparent 64%),
+    linear-gradient(160deg, #15304C 0%, #0B1B2C 100%)}
+
+/* Carrusel de fondo: capas superpuestas que se funden una en otra. No lleva
+   flechas ni puntos a propósito — es ambiente, no algo para navegar; unos
+   controles ahí competirían con el botón de registro, que es lo que importa. */
+.fondos{position:absolute;inset:0;z-index:0;overflow:hidden}
+.fondo{position:absolute;inset:0;background-size:cover;background-position:center 60%;
+       opacity:0;transition:opacity 1.6s ease-in-out;transform:scale(1.05);animation:zoomlento 26s ease-out forwards}
+.fondo.on{opacity:1}
+@keyframes zoomlento{to{transform:scale(1)}}
+@media(prefers-reduced-motion:reduce){ .fondo{animation:none;transform:none;transition:none} }
+.hero::after{content:'';position:absolute;inset:0;z-index:1;
+  background:linear-gradient(100deg, rgba(10,24,40,.95) 0%, rgba(13,32,52,.88) 42%, rgba(13,32,52,.52) 72%, rgba(13,32,52,.38) 100%),
+             linear-gradient(180deg, rgba(10,24,40,.55) 0%, transparent 28%, rgba(10,24,40,.6) 100%)}
+.hero .wrap{position:relative;z-index:2}
+.eyebrow{display:inline-block;font-size:.8rem;font-weight:700;letter-spacing:.14em;text-transform:uppercase;
+         color:#F0DCB4;background:rgba(201,146,47,.22);border:1px solid rgba(201,146,47,.42);
+         border-radius:999px;padding:8px 17px;margin-bottom:24px;backdrop-filter:blur(4px)}
+.hero h1{font-size:clamp(2.5rem,6vw,4.4rem);max-width:16ch;text-shadow:0 2px 24px rgba(0,0,0,.35)}
+.hero h1 em{font-style:normal;color:#E8B860}
+.hero p.lead{font-size:clamp(1.1rem,1.8vw,1.35rem);color:#D7E0EA;max-width:50ch;margin:24px 0 0}
+.cta-row{display:flex;flex-wrap:wrap;gap:14px;margin-top:36px}
+.hero .btn-s{background:rgba(255,255,255,.1);color:#fff;border:1px solid rgba(255,255,255,.4);backdrop-filter:blur(6px)}
+.hero-grid{display:grid;grid-template-columns:1.15fr .85fr;gap:56px;align-items:center}
+@media(max-width:980px){ .hero-grid{grid-template-columns:1fr;gap:40px} .hero{min-height:0;padding:72px 0 60px} }
+
+/* Tarjeta de cruce: enseña el servicio en vez de explicarlo. */
+.match{position:relative}
+.ficha{background:rgba(255,255,255,.96);color:var(--ink);border-radius:18px;padding:20px 22px;
+       box-shadow:0 24px 60px rgba(0,0,0,.34);backdrop-filter:blur(8px)}
+.ficha+.ficha{margin-top:16px;margin-left:44px}
+@media(max-width:980px){ .ficha+.ficha{margin-left:0} }
+.ficha .tag{font-size:.75rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#8A6A28}
+.ficha b{display:block;font-family:var(--display);font-size:1.25rem;margin:6px 0 3px}
+.ficha span{font-size:.98rem;color:var(--body)}
+.cruce{display:flex;align-items:center;gap:11px;justify-content:center;margin:16px 0;
+       font-size:.82rem;font-weight:700;color:#E8B860;letter-spacing:.14em;text-transform:uppercase}
+.cruce::before,.cruce::after{content:'';height:1px;width:56px;background:#E8B860;opacity:.55}
+
+/* Barra de prueba: ocupa todo el ancho y responde "¿esto es real?" de una. */
+/* La barra monta sobre el borde del hero: aprovecha el aire que quedaba abajo
+   y de paso amarra la portada con la sección siguiente. */
+.prueba{position:relative;z-index:5;margin-top:-62px;margin-bottom:74px}
+.prueba .wrap{display:grid;grid-template-columns:repeat(3,1fr);gap:0;
+  background:#fff;border-radius:20px;box-shadow:0 22px 60px rgba(10,24,40,.22);
+  padding:30px 14px;max-width:1080px}
+.prueba div{padding:6px 28px;border-left:1px solid var(--line)}
+.prueba div:first-child{border-left:0}
+.prueba b{display:block;font-family:var(--display);font-size:2.3rem;line-height:1.05;color:var(--navy)}
+.prueba span{font-size:.98rem;color:var(--body);display:block;margin-top:5px}
+@media(max-width:820px){
+  .prueba{margin-top:-40px;margin-bottom:52px}
+  .prueba .wrap{grid-template-columns:1fr;padding:20px 10px}
+  .prueba div{border-left:0;border-top:1px solid var(--line);padding:16px 22px}
+  .prueba div:first-child{border-top:0}
+}
+
+/* ------------------------------- secciones ------------------------------- */
+section{padding:92px 0}
+.oscura{background:var(--navy);color:#EEF1F5}
+.oscura h2,.oscura h3{color:#fff}
+/* Encabezado a dos columnas: el titular manda a la izquierda y la bajada
+   acompaña a la derecha. Deja de sobrar media pantalla en blanco. */
+.sec-head{margin-bottom:48px;display:grid;grid-template-columns:1.05fr .95fr;gap:40px;align-items:end}
+.sec-head h2{font-size:clamp(1.9rem,4vw,2.9rem);max-width:17ch}
+.sec-head p{color:var(--body);margin:0;font-size:1.14rem;max-width:46ch;padding-bottom:6px}
+.sec-head .regla{grid-column:1/-1;margin-top:4px}
+@media(max-width:900px){ .sec-head{grid-template-columns:1fr;gap:16px;align-items:start} .sec-head h2{max-width:20ch} }
+.oscura .sec-head p{color:#A9B6C6}
+.regla{width:56px;height:3px;background:var(--brass);border-radius:2px;margin-top:20px}
+
+/* Conmutador dueño / interesado: cada quien lee su propio dolor. */
+.switch{display:inline-flex;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);
+        border-radius:999px;padding:5px;gap:4px;margin-bottom:32px}
+.switch button{border:0;background:transparent;color:#C3CDDA;font:inherit;font-weight:600;font-size:1.02rem;
+               padding:12px 26px;border-radius:999px;cursor:pointer;transition:all .2s}
+.switch button.on{background:var(--brass);color:#20170A}
+
+.dolores{display:none}
+.dolores.on{display:block;animation:fade .45s ease}
+@keyframes fade{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+.dolor{display:grid;grid-template-columns:54px 1fr auto;gap:22px;align-items:start;
+       padding:28px 0;border-bottom:1px solid rgba(255,255,255,.1)}
+.dolor .n{font-size:.92rem;font-weight:700;color:var(--brass);letter-spacing:.08em;padding-top:5px}
+.dolor h3{font-size:clamp(1.2rem,2.4vw,1.6rem);font-family:var(--display);line-height:1.32}
+.dolor h3 u{text-decoration:none;color:var(--brass)}
+.dolor p{margin:8px 0 0;font-size:1.02rem;color:#A9B6C6;max-width:62ch}
+.chip{font-size:.82rem;font-weight:700;padding:7px 15px;border-radius:999px;white-space:nowrap;
+      background:rgba(201,146,47,.15);color:#E8C683;border:1px solid rgba(201,146,47,.3)}
+@media(max-width:700px){ .dolor{grid-template-columns:30px 1fr;gap:12px} .dolor .chip{grid-column:2;justify-self:start;margin-top:9px} }
+.remate{margin-top:44px;font-family:var(--display);font-size:clamp(1.3rem,2.9vw,1.85rem);line-height:1.38;max-width:42ch}
+.remate u{text-decoration:none;color:var(--brass)}
+
+/* pasos */
+.pasos{display:grid;grid-template-columns:repeat(3,1fr);gap:28px}
+@media(max-width:820px){ .pasos{grid-template-columns:1fr;gap:22px} }
+.paso .num{width:42px;height:42px;border-radius:12px;background:var(--brass-soft);color:#8A6A28;
+           display:grid;place-items:center;font-weight:700;font-size:1.05rem;margin-bottom:14px}
+.paso h3{font-size:1.3rem;margin-bottom:9px}
+.paso p{color:var(--body);font-size:1.04rem;margin:0}
+
+/* zonas donde trabaja: aterriza el servicio en barrios concretos */
+.zonas{display:flex;flex-wrap:wrap;gap:12px;margin-top:8px}
+.zona{border:1px solid var(--line);background:#fff;border-radius:999px;padding:12px 22px;font-weight:600;font-size:1.02rem}
+/* Los distritos donde más trabaja van en latón: sobre el fondo navy, un chip
+   navy sería invisible. Los demás quedan en contorno, como secundarios. */
+.zona.fuerte{background:var(--brass);color:#20170A;border-color:var(--brass)}
+
+/* confianza */
+.conf{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
+@media(max-width:820px){ .conf{grid-template-columns:1fr} }
+.conf div{background:var(--soft);border:1px solid var(--line);border-radius:16px;padding:28px}
+.conf b{font-family:var(--display);font-size:1.22rem;display:block;margin:12px 0 7px}
+.conf p{margin:0;font-size:1.02rem;color:var(--body)}
+.conf i{font-style:normal;font-size:1.9rem}
+
+/* nota de WhatsApp: presente pero discreta, como pidió Luis */
+.wa{font-size:.95rem;color:var(--body);margin-top:24px}
+.oscura .wa{color:#A9B6C6}
+.wa a{color:var(--brass);font-weight:600;text-decoration:none;border-bottom:1px solid rgba(201,146,47,.45)}
+
+/* cierre */
+.cierre{background:linear-gradient(135deg,var(--navy) 0%,var(--navy-2) 100%);color:#fff;text-align:center}
+.cierre h2{font-size:clamp(1.7rem,4vw,2.6rem);max-width:19ch;margin:0 auto}
+.cierre p{color:#A9B6C6;max-width:46ch;margin:16px auto 0}
+
+/* pie */
+footer{background:var(--soft);border-top:1px solid var(--line);padding:60px 0 38px;font-size:.96rem;color:var(--body)}
+.pie-grid{display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:34px;margin-bottom:30px}
+@media(max-width:820px){ .pie-grid{grid-template-columns:1fr;gap:26px} }
+footer h4{font-family:var(--sans);font-size:.76rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--ink);margin:0 0 11px}
+footer ul{list-style:none;padding:0;margin:0} footer li{margin-bottom:7px}
+footer a{text-decoration:none} footer a:hover{text-decoration:underline}
+.legal{border-top:1px solid var(--line);padding-top:26px;font-size:.88rem;color:#6B7280;line-height:1.75}
+.legal a{color:var(--navy);font-weight:600}
+.dev{background:#fff;border:1px solid var(--line);border-radius:12px;padding:18px 22px;margin-top:22px;font-size:.95rem}
+
+/* aparición al hacer scroll */
+.rev{opacity:0;transform:translateY(22px)}
+.rev.vis{opacity:1;transform:none;transition:opacity .6s ease,transform .6s cubic-bezier(.22,1,.36,1)}
+@media(prefers-reduced-motion:reduce){ .rev,.rev.vis{opacity:1;transform:none;transition:none} .btn:hover{transform:none} html{scroll-behavior:auto} }
 </style>
 </head>
 <body>
-  <main class="wrap">
-    <div class="hero">
-      <h1>Alquileres en Lima</h1>
-      <p>Luis Paz · Asesor inmobiliario</p>
+<div id="prog"></div>
+
+<header class="nav">
+  <div class="wrap">
+    <a class="logo" href="#"><i>🏢</i> Luis Paz <span style="font-weight:400;font-size:.8rem;color:var(--body);font-family:var(--sans)">· Inmobiliaria</span></a>
+    <nav>
+      <a href="#problema" class="oculta-cel">El problema</a>
+      <a href="#como" class="oculta-cel">Cómo funciona</a>
+      <a class="btn btn-ghost" href="../pages/login.html">Ingresar</a>
+      <a class="btn btn-p btn-sm" href="registro.html">Me interesa registrarme</a>
+    </nav>
+  </div>
+</header>
+
+<!-- =============================== HERO =============================== -->
+<section class="hero">
+  <!-- Las fotos van en assets/img/ como hero-1.jpg, hero-2.jpg… El script de
+       abajo solo deja las que existan de verdad; una que falte se descarta
+       sola y no deja un hueco negro. -->
+  <div class="fondos" id="fondos" aria-hidden="true"></div>
+  <div class="wrap hero-grid">
+    <div>
+      <span class="eyebrow">Alquileres en Lima · Asesoría inmobiliaria</span>
+      <h1>Alquilar no debería tomarte <em>tres meses</em>.</h1>
+      <p class="lead">Ni revisar cincuenta anuncios para encontrar algo decente. Dinos qué tienes o qué buscas, y nosotros hacemos el cruce.</p>
+      <div class="cta-row">
+        <a class="btn btn-p" href="registro.html">Me interesa registrarme</a>
+        <a class="btn btn-s" href="#problema">Ver cómo funciona</a>
+      </div>
+      <p class="micro">Gratis, sin compromiso y toma dos minutos. No pedimos DNI ni datos bancarios.</p>
     </div>
 
-    <a class="opt" href="busco-inmueble.html">
-      <span class="ico" aria-hidden="true">🔎</span>
-      <span>
-        <h2>¿Buscas un inmueble?</h2>
-        <p>Cuéntanos qué necesitas y te mostramos lo que hay disponible en tu distrito.</p>
-      </span>
-      <span class="fl" aria-hidden="true">›</span>
-    </a>
+    <div class="match rev">
+      <div class="ficha">
+        <span class="tag">Dueño</span>
+        <b>Departamento en Ate</b>
+        <span>3 habitaciones · 75 m² · S/ 1,200</span>
+      </div>
+      <div class="cruce">cruce</div>
+      <div class="ficha">
+        <span class="tag">Interesado</span>
+        <b>Familia de 4, se muda en enero</b>
+        <span>Busca en Ate o Santa Anita · hasta S/ 1,300</span>
+      </div>
+    </div>
+  </div>
+</section>
 
-    <a class="opt" href="registra-tu-inmueble.html">
-      <span class="ico" aria-hidden="true">🏠</span>
-      <span>
-        <h2>¿Quieres alquilar tu inmueble?</h2>
-        <p>Regístralo y lo promocionamos en nuestras redes y con los interesados ya captados.</p>
-      </span>
-      <span class="fl" aria-hidden="true">›</span>
-    </a>
+<!-- ============================= EL PROBLEMA ============================= -->
+<section class="oscura" id="problema" style="padding-top:0">
+  <div class="prueba"><div class="wrap">
+    <div class="rev"><b>+14</b><span>inmuebles ya colocados con inquilino</span></div>
+    <div class="rev"><b>5 distritos</b><span>Ate, SJL, Huachipa, Santa Anita y Centro</span></div>
+    <div class="rev"><b>S/ 0</b><span>registrarte no cuesta nada, ni para dueños ni para inquilinos</span></div>
+  </div></div>
 
-    <p class="pie">Trabajamos en todo Lima, con foco en Ate, SJL, Huachipa, Santa Anita y Centro.</p>
-  </main>
+  <div class="wrap">
+    <div class="sec-head rev">
+      <h2>El problema nunca fue tu inmueble.</h2>
+      <p>Ni tu presupuesto. Es que dueños e inquilinos se buscan a ciegas, cada uno por su lado.</p>
+      <div class="regla"></div>
+    </div>
+
+    <div class="switch rev" role="tablist">
+      <button class="on" data-lado="duenos" role="tab">Tengo un inmueble</button>
+      <button data-lado="interesados" role="tab">Busco un inmueble</button>
+    </div>
+
+    <!-- Dueños -->
+    <div class="dolores on" id="duenos">
+      <div class="dolor rev"><span class="n">01</span>
+        <div><h3>Tu inmueble lleva <u>meses vacío</u>.</h3><p>Cada mes sin inquilino es renta que ya no vuelve. Y los gastos siguen corriendo igual.</p></div>
+        <span class="chip">Plata perdida</span></div>
+      <div class="dolor rev"><span class="n">02</span>
+        <div><h3>Te escriben <u>diez curiosos</u> por cada interesado real.</h3><p>Coordinas visitas que nadie cumple y repites la misma explicación por WhatsApp.</p></div>
+        <span class="chip">Tiempo perdido</span></div>
+      <div class="dolor rev"><span class="n">03</span>
+        <div><h3>Entregas las llaves <u>cruzando los dedos</u>.</h3><p>Sin saber si paga puntual, si cuida el sitio o si tendrás que rogarle cada mes.</p></div>
+        <span class="chip">Riesgo</span></div>
+      <div class="dolor rev"><span class="n">04</span>
+        <div><h3>Y después viene <u>toda la gestión</u>.</h3><p>Contrato, garantía, recibos de luz y agua, cobranza. Todo cae sobre ti.</p></div>
+        <span class="chip">Desgaste</span></div>
+      <p class="remate rev">Nada de esto pasa porque tu inmueble sea malo.<br>Pasa porque estás <u>buscando a ciegas</u>.</p>
+      <p class="wa rev">¿Quieres preguntar algo antes de registrarte? Escríbeme al <a href="https://wa.me/51970741197" target="_blank" rel="noopener">WhatsApp 970 741 197</a>.</p>
+    </div>
+
+    <!-- Interesados -->
+    <div class="dolores" id="interesados">
+      <div class="dolor rev"><span class="n">01</span>
+        <div><h3>Revisas <u>decenas de anuncios</u> y la mitad ya está alquilado.</h3><p>Nadie los baja. Escribes, esperas y recién ahí te enteras.</p></div>
+        <span class="chip">Tiempo perdido</span></div>
+      <div class="dolor rev"><span class="n">02</span>
+        <div><h3>Las fotos <u>no son del sitio</u>.</h3><p>Llegas a la visita y el lugar no se parece en nada a lo que viste.</p></div>
+        <span class="chip">Viaje en vano</span></div>
+      <div class="dolor rev"><span class="n">03</span>
+        <div><h3>Te piden <u>adelantos antes</u> de mostrarte nada.</h3><p>Y nunca sabes si del otro lado hay alguien serio o te están viendo la cara.</p></div>
+        <span class="chip">Desconfianza</span></div>
+      <div class="dolor rev"><span class="n">04</span>
+        <div><h3>Cuando por fin encuentras algo, <u>ya lo tomaron</u>.</h3><p>Y vuelves a empezar, con la mudanza encima.</p></div>
+        <span class="chip">Volver a cero</span></div>
+      <p class="remate rev">No es que no haya inmuebles.<br>Es que estás buscando <u>en el lugar equivocado</u>.</p>
+      <p class="wa rev">¿Quieres preguntar algo antes de registrarte? Escríbeme al <a href="https://wa.me/51970741197" target="_blank" rel="noopener">WhatsApp 970 741 197</a>.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ CÓMO FUNCIONA ============================ -->
+<section id="como">
+  <div class="wrap">
+    <div class="sec-head rev">
+      <h2>Tres pasos. Dos minutos.</h2>
+      <p>No es un portal más de anuncios. Registras una vez y de ahí en adelante te buscamos nosotros.</p>
+      <div class="regla"></div>
+    </div>
+    <div class="pasos">
+      <div class="paso rev"><div class="num">1</div>
+        <h3>Nos dices qué tienes o qué buscas</h3>
+        <p>Un formulario corto. Solo cinco datos son obligatorios; mientras más llenes, mejor te ubicamos.</p></div>
+      <div class="paso rev"><div class="num">2</div>
+        <h3>Hacemos el cruce</h3>
+        <p>Comparamos tu ficha con la del otro lado: distrito, presupuesto, fecha de mudanza, mascotas.</p></div>
+      <div class="paso rev"><div class="num">3</div>
+        <h3>Te escribimos cuando calza</h3>
+        <p>Por WhatsApp, con algo que de verdad te sirve. Sin llenarte de avisos que no van contigo.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ================================ ZONAS ================================ -->
+<section class="oscura" style="padding:76px 0">
+  <div class="wrap">
+    <div class="sec-head rev">
+      <h2>Trabajo en todo Lima. Conozco estas zonas de memoria.</h2>
+      <p>Si tu inmueble o tu búsqueda está por acá, ya sé cuánto se paga, qué piden los dueños y qué busca la gente.</p>
+      <div class="regla"></div>
+    </div>
+    <div class="zonas rev">
+      <span class="zona fuerte">Ate</span><span class="zona fuerte">San Juan de Lurigancho</span>
+      <span class="zona fuerte">Huachipa</span><span class="zona fuerte">Santa Anita</span>
+      <span class="zona fuerte">Cercado de Lima</span>
+      <span class="zona" style="background:transparent;color:#C3CDDA;border-color:rgba(255,255,255,.25)">Chaclacayo</span>
+      <span class="zona" style="background:transparent;color:#C3CDDA;border-color:rgba(255,255,255,.25)">La Molina</span>
+      <span class="zona" style="background:transparent;color:#C3CDDA;border-color:rgba(255,255,255,.25)">El Agustino</span>
+      <span class="zona" style="background:transparent;color:#C3CDDA;border-color:rgba(255,255,255,.25)">…y el resto de Lima</span>
+    </div>
+    <p class="wa rev">¿Tu distrito no está en la lista? Igual escríbeme al <a href="https://wa.me/51970741197" target="_blank" rel="noopener">WhatsApp 970 741 197</a>.</p>
+  </div>
+</section>
+
+<!-- ============================ GRATIS Y SEGURO ============================ -->
+<section style="background:#FCFBF9">
+  <div class="wrap">
+    <div class="sec-head rev">
+      <h2>Gratis, y sin datos que no necesitamos.</h2>
+      <p>Registrarte no te compromete a nada ni te cuesta nada.</p>
+      <div class="regla"></div>
+    </div>
+    <div class="conf">
+      <div class="rev"><i>🔒</i><b>No pedimos datos sensibles</b><p>Ni DNI, ni cuentas bancarias, ni copias de documentos. Solo cómo ubicarte y qué necesitas.</p></div>
+      <div class="rev"><i>👤</i><b>Hablas con una persona</b><p>Soy asesor inmobiliario y trabajo en todo Lima, con foco en Ate, SJL, Huachipa, Santa Anita y Centro.</p></div>
+      <div class="rev"><i>🚪</i><b>Te sales cuando quieras</b><p>Pides que borremos tu ficha por WhatsApp y se borra. Sin trámites ni letra chica.</p></div>
+    </div>
+    <p class="wa rev">¿Dudas sobre cómo manejamos tu información? Escríbeme al <a href="https://wa.me/51970741197" target="_blank" rel="noopener">WhatsApp 970 741 197</a> y te explico.</p>
+  </div>
+</section>
+
+<!-- ================================ CIERRE ================================ -->
+<section class="cierre">
+  <div class="wrap rev">
+    <h2>El inquilino correcto ya está buscando.</h2>
+    <p>Solo falta que sepamos que existes. Dos minutos ahora te pueden ahorrar tres meses.</p>
+    <div class="cta-row" style="justify-content:center;margin-top:30px">
+      <a class="btn btn-p" href="registro.html">Me interesa registrarme</a>
+    </div>
+    <p class="wa" style="margin-top:22px">O si prefieres conversarlo primero, escríbeme al <a href="https://wa.me/51970741197" target="_blank" rel="noopener">WhatsApp 970 741 197</a>.</p>
+  </div>
+</section>
+
+<!-- ================================= PIE ================================= -->
+<footer>
+  <div class="wrap">
+    <div class="pie-grid">
+      <div>
+        <a class="logo" href="#" style="margin-bottom:11px"><i>🏢</i> Luis Paz</a>
+        <p style="margin:0;max-width:34ch">Asesor inmobiliario en Lima. Alquiler de departamentos, casas, locales y oficinas.</p>
+      </div>
+      <div><h4>Registro</h4><ul>
+        <li><a href="busco-inmueble.html">Busco un inmueble</a></li>
+        <li><a href="registra-tu-inmueble.html">Quiero alquilar el mío</a></li>
+        <li><a href="../pages/login.html">Ingresar al sistema</a></li>
+      </ul></div>
+      <div><h4>Contacto</h4><ul>
+        <li><a href="https://wa.me/51970741197" target="_blank" rel="noopener">WhatsApp 970 741 197</a></li>
+        <li>Lima, Perú</li>
+      </ul></div>
+    </div>
+
+    <div class="legal">
+      <p style="margin:0 0 10px"><strong>Protección de datos personales.</strong>
+      Los datos que registras en los formularios se usan únicamente para contactarte y cruzar tu
+      ficha con la del otro lado (dueños e interesados). No se venden ni se ceden a terceros.
+      El tratamiento se realiza conforme a la <strong>Ley N° 29733, Ley de Protección de Datos
+      Personales</strong>, y su Reglamento aprobado por <strong>D.S. N° 016-2024-JUS</strong>.
+      Puedes ejercer tus derechos de acceso, rectificación, cancelación y oposición escribiendo al
+      <a href="https://wa.me/51970741197" target="_blank" rel="noopener">WhatsApp 970 741 197</a>.</p>
+      <p style="margin:0 0 10px">La información de los inmuebles publicados es referencial y puede variar
+      según disponibilidad. Este sitio no realiza cobros en línea ni solicita adelantos:
+      cualquier pago se coordina directamente con el propietario.</p>
+      <p style="margin:0">© <span id="anio">2026</span> Luis Paz · Lima, Perú.</p>
+
+      <div class="dev">
+        ¿Te gustó este sistema y quieres algo parecido para tu negocio?
+        <a href="https://zatvox.github.io/qr-personal-web/pages/perfil.html?u=luis-paz" target="_blank" rel="noopener">Contáctame — desarrollo a medida ›</a>
+      </div>
+    </div>
+  </div>
+</footer>
+
+<script>
+  document.getElementById('anio').textContent = new Date().getFullYear();
+
+  // Carrusel de fondo. Cada imagen se precarga: solo entra al ciclo la que
+  // realmente cargó, así una foto faltante no deja la portada en negro.
+  (async () => {
+    const candidatas = ['hero-1.jpg', 'hero-2.jpg', 'hero-3.jpg', 'hero-4.jpg'];
+    const cargar = (archivo) => new Promise((ok) => {
+      const img = new Image();
+      img.onload = () => ok(archivo);
+      img.onerror = () => ok(null);
+      img.src = `../assets/img/${archivo}`;
+    });
+    const validas = (await Promise.all(candidatas.map(cargar))).filter(Boolean);
+    if (!validas.length) return;                      // sin fotos queda el respaldo del CSS
+
+    const cont = document.getElementById('fondos');
+    const capas = validas.map((archivo, i) => {
+      const d = document.createElement('div');
+      d.className = 'fondo' + (i === 0 ? ' on' : '');
+      d.style.backgroundImage = `url('../assets/img/${archivo}')`;
+      cont.appendChild(d);
+      return d;
+    });
+    if (capas.length < 2) return;                     // con una sola no hay nada que rotar
+
+    let actual = 0;
+    const lento = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (lento) return;
+    setInterval(() => {
+      capas[actual].classList.remove('on');
+      actual = (actual + 1) % capas.length;
+      capas[actual].classList.add('on');
+    }, 6500);
+  })();
+
+  // Barra de progreso de lectura.
+  const prog = document.getElementById('prog');
+  const avance = () => {
+    const h = document.documentElement.scrollHeight - innerHeight;
+    prog.style.width = `${h > 0 ? (scrollY / h) * 100 : 0}%`;
+  };
+  addEventListener('scroll', avance, { passive: true }); avance();
+
+  // Aparición al entrar en pantalla. Se desconecta por elemento: una vez visto,
+  // no hace falta seguir observándolo.
+  const io = new IntersectionObserver((entradas) => {
+    entradas.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('vis'); io.unobserve(e.target); } });
+  }, { threshold: .12, rootMargin: '0px 0px -40px 0px' });
+  document.querySelectorAll('.rev').forEach((e, i) => { e.style.transitionDelay = `${(i % 4) * 70}ms`; io.observe(e); });
+
+  // Conmutador dueño / interesado.
+  document.querySelectorAll('.switch button').forEach((b) => {
+    b.addEventListener('click', () => {
+      document.querySelectorAll('.switch button').forEach((x) => x.classList.toggle('on', x === b));
+      document.querySelectorAll('.dolores').forEach((d) => d.classList.toggle('on', d.id === b.dataset.lado));
+      // Los bloques ocultos nunca dispararon el observer: se muestran al cambiar de lado.
+      document.querySelectorAll(`#${b.dataset.lado} .rev`).forEach((e) => e.classList.add('vis'));
+    });
+  });
+</script>
 </body>
 </html>

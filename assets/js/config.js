@@ -48,7 +48,7 @@ export const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiO
  * La app móvil ya tiene su pantalla de login (mobile-app/src/screens/Login.js)
  * y usa el mismo usuario, así que sobrevive al paso 6.
  */
-export const AUTH_ENABLED = false;
+export const AUTH_ENABLED = true;
 
 /**
  * SITE_URL ya NO hace falta configurarlo a mano: pages/login.html calcula

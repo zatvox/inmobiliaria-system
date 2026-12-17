@@ -326,3 +326,99 @@ Probado en `http://127.0.0.1:5500/` con los SQL 45 y 46 ya corridos.
 pestaña Propietarios y se borra con el botón 🗑️ de su fila.
 
 **No probado:** app móvil (necesita Expo), login real (necesita AUTH_ENABLED=true).
+
+## Landing público (2026-12-17)
+
+Estructura final de `publico/`:
+- `index.html` — **landing** (nuevo)
+- `registro.html` — el selector de dos rutas (antes era index.html)
+- `busco-inmueble.html` · `registra-tu-inmueble.html` — los dos formularios
+
+**URL del login:** `pages/login.html`. Para Redirect URLs de Supabase hay que cargar
+`http://127.0.0.1:5500/inmobiliaria-system/pages/login.html` y
+`https://zatvox.github.io/inmobiliaria-system/pages/login.html`.
+
+**Diseño:** tipografía Fraunces (display, serif cálido afín al rubro) + Inter (texto), sobre
+navy `#132B45` y latón `#C9922F`, que es la paleta que ya usaban los formularios. Animaciones
+tomadas de qr-personal-web: barra de progreso de lectura, aparición al hacer scroll con
+IntersectionObserver (se desconecta por elemento una vez visto) y elevación en hover. Respeta
+`prefers-reduced-motion`.
+
+**Copy:** patrón de la landing de Genko — dolor numerado con la frase clave en color, una línea
+gris que remata, chip con la consecuencia, y un cierre que absuelve al lector y culpa al método
+("Nada de esto pasa porque tu inmueble sea malo. Pasa porque estás buscando a ciegas"). Un
+conmutador parte la sección en dos públicos: "Tengo un inmueble" y "Busco un inmueble", para que
+cada quien lea solo su propio dolor. Más corto que la de Genko, como pidió Luis.
+
+**WhatsApp 970 741 197** en 6 puntos, siempre en texto chico y después de un argumento, nunca
+compitiendo con el CTA principal.
+
+**Pie:** aviso de protección de datos citando la Ley N° 29733 y su reglamento vigente,
+**D.S. N° 016-2024-JUS** (verificado: publicado el 30-nov-2024, reemplaza al 003-2013-JUS),
+derechos ARCO por WhatsApp, aclaración de que el sitio no cobra ni pide adelantos, y la caja con
+el enlace a la web personal de desarrollador.
+
+**Verificado en navegador:** conmutador, animaciones sin elementos trabados, 14 enlaces
+correctos, Fraunces cargando, sin desbordes a 768px. El nav se desbordaba a 390px: se corrigió
+ocultando "Ingresar" (sigue en el pie) y el subtítulo del logo bajo 560px.
+
+### Rediseño del landing (2026-12-17, segunda vuelta)
+
+Luis lo vio "aburrido", con ancho desaprovechado y textos sueltos muy chicos.
+
+- **Hero a sangre** con foto de fondo y velo en degradado (el patrón del rubro:
+  HomeLight, Compass). Titular hasta 4.4rem, zoom lento de 22 s. La foto va en
+  `assets/img/hero.jpg`; **si no existe, un respaldo dibujado con degradados sostiene la
+  portada**, así nunca se ve rota.
+- **Barra de prueba flotante** (+14 colocados · 5 distritos · S/ 0) montada sobre el borde del
+  hero. Resuelve dos cosas a la vez: aprovecha el aire que sobraba abajo y amarra la portada con
+  la sección siguiente. Va DENTRO de la sección oscura; como sección propia dejaba una franja
+  blanca del body a los lados.
+- **Encabezados a dos columnas** (titular izquierda, bajada derecha): antes sobraba media
+  pantalla en blanco en cada sección.
+- **Sección de zonas** con chips de distrito; los cinco principales en latón, el resto en
+  contorno. En navy un chip navy era invisible.
+- **Escala tipográfica subida**: base 17px, cuerpo de dolores 1.02rem, chips .82rem, pasos
+  1.3rem, pie .96rem. Ancho del contenedor 1120 → 1240px.
+- `pages/login.html` ahora tiene "‹ Volver al inicio" → `../publico/`.
+
+**Sobre la foto del hero:** se recomendó dúplex / casa de dos pisos de urbanización, NO casa de
+lujo. El inventario real son departamentos de S/ 1,200–2,500 en Ate, SJL y Huachipa: una portada
+que promete otra cosa espanta al dueño ("esto no es para mí") y al interesado ("no me alcanza").
+`assets/img/LEEME.md` tiene el formato y de dónde bajarla (Unsplash / Pexels, licencia libre para
+uso comercial). **No se descargó ninguna imagen**: no se puede verificar la licencia de una foto
+sacada de la web y es justo el tipo de reclamo que no conviene en una página que se va a
+publicitar.
+
+**Verificado:** sin desbordes horizontales, 66/66 divs y 6/6 sections balanceados, 7 enlaces de
+WhatsApp, 3 CTA a registro.html, login sin botón de registro y con el enlace de vuelta.
+
+### Carrusel del hero, ojito del login y verificación previa al SQL 47 (2026-12-17)
+
+**Ojito para ver la contraseña** en los 3 campos de `pages/login.html` (ingresar, contraseña
+nueva y repetirla). Alterna `password`/`text`, cambia el icono y el `aria-label`.
+
+**Carrusel de fondo del hero**: capas superpuestas con fundida de 1,6 s cada 6,5 s. El script
+**precarga** `hero-1.jpg` … `hero-4.jpg` y arma el carrusel solo con las que existan — una foto
+faltante se descarta sola y no deja hueco negro. Con una sola queda fija; sin ninguna, se ve el
+respaldo de degradados. Sin flechas ni puntos a propósito: es ambiente, no navegación, y unos
+controles competirían con el CTA. Respeta `prefers-reduced-motion`.
+
+**Imágenes rechazadas:** de las 6 que mandó Luis, dos traían **marca de agua de Shutterstock**
+(IDs 2364840359 y 2250629513) — son vistas previas sin pagar, no se pueden usar. Otras dos no son
+Lima (casa europea en otoño, brownstones de Nueva York), lo que contradice el objetivo de que el
+limeño se reconozca. Las dos restantes sí parecen Lima pero son de origen desconocido.
+`assets/img/LEEME.md` quedó con la lista explícita de lo que no se puede usar.
+
+**Verificación previa al SQL 47** (con AUTH_ENABLED ya en true y el 48 corrido):
+- Sesión de Luis: rol del JWT = `authenticated`, lectura correcta en propiedades (5), cuotas
+  (585), contratos_alquiler (16), interesados (10), usuarios_roles (1), propietarios_leads (0).
+- Con un cliente **sin sesión** (visitante real): los RPC `public_*` responden (14 inmuebles,
+  43 distritos) y las URL firmadas de fotos funcionan. Ninguna de esas dos cosas la toca el 47.
+- **El hueco está abierto hoy:** ese mismo cliente anónimo leyó `cuotas` y devolvió filas.
+  Cualquiera con la clave pública puede leer las cobranzas. Eso es lo que cierra el 47.
+
+**Conclusión: el 47 se puede correr.** Lo único que se cae es la app móvil si su login no
+funciona, así que conviene probarlo antes (`npx expo start` → iniciar sesión → llegar a Inicio).
+Esa prueba es válida incluso antes del 47, porque App.js ya bloquea el paso sin sesión.
+Si algo saliera mal, se revierte corriendo `assets/sql/dev-open-access.sql`.

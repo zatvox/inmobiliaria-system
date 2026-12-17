@@ -17,6 +17,14 @@
   .step-link { background:none; border:none; color: var(--color-primary); font-size: var(--fs-xs); cursor:pointer; text-decoration: underline; padding:0; }
   .sent-state { text-align:center; }
   .sent-state .icon { font-size: 2.5rem; margin-bottom: var(--space-3); }
+  /* Ojito para ver la contraseña: el input lleva espacio a la derecha para que
+     el texto no pase por debajo del botón. */
+  .campo-clave { position: relative; }
+  .campo-clave input { padding-right: 46px; }
+  .ojito { position:absolute; right:6px; top:50%; transform:translateY(-50%);
+           background:none; border:0; cursor:pointer; padding:8px; line-height:1;
+           font-size:1.05rem; color:var(--gray-500); border-radius:6px; }
+  .ojito:hover { color: var(--gray-700); background: var(--gray-100); }
   .sep { display:flex; align-items:center; gap:10px; margin: var(--space-4) 0; color:var(--gray-400); font-size:var(--fs-xs); }
   .sep::before, .sep::after { content:''; flex:1; height:1px; background:var(--gray-300); }
   /* Pie comercial: esta pantalla es solo del administrador, no hay registro
@@ -28,6 +36,7 @@
 </head>
 <body>
   <div class="login-card">
+    <a href="../publico/" style="display:inline-flex;align-items:center;gap:6px;font-size:var(--fs-xs);color:var(--gray-500);text-decoration:none;margin-bottom:var(--space-3);">‹ Volver al inicio</a>
     <div class="login-logo">GI</div>
     <h1 style="text-align:center; font-size:var(--fs-xl);">Gestión Inmobiliaria</h1>
     <p id="subtitulo" style="text-align:center; color:var(--gray-500); margin-bottom:var(--space-5);">Acceso privado del administrador</p>
@@ -46,7 +55,7 @@
       </div>
       <div class="form-field">
         <label for="password">Contraseña</label>
-        <input type="password" id="password" name="password" required autocomplete="current-password" placeholder="••••••••" />
+        <div class="campo-clave"><input type="password" id="password" name="password" required autocomplete="current-password" placeholder="••••••••" /><button type="button" class="ojito" data-ojo="password" aria-label="Mostrar contraseña" title="Mostrar contraseña">👁️</button></div>
         <div class="error-msg">Ingresa tu contraseña.</div>
       </div>
       <button type="submit" class="btn btn-primary" id="btn-entrar" style="width:100%;">Ingresar</button>
@@ -75,12 +84,12 @@
       <p style="font-size:var(--fs-sm); color:var(--gray-700); margin-bottom:var(--space-4);">Escribe tu contraseña nueva.</p>
       <div class="form-field">
         <label for="password-nueva">Contraseña nueva</label>
-        <input type="password" id="password-nueva" name="password-nueva" required autocomplete="new-password" minlength="8" placeholder="Mínimo 8 caracteres" />
+        <div class="campo-clave"><input type="password" id="password-nueva" name="password-nueva" required autocomplete="new-password" minlength="8" placeholder="Mínimo 8 caracteres" /><button type="button" class="ojito" data-ojo="password-nueva" aria-label="Mostrar contraseña" title="Mostrar contraseña">👁️</button></div>
         <div class="error-msg">Mínimo 8 caracteres.</div>
       </div>
       <div class="form-field">
         <label for="password-repite">Repítela</label>
-        <input type="password" id="password-repite" name="password-repite" required autocomplete="new-password" minlength="8" placeholder="Mínimo 8 caracteres" />
+        <div class="campo-clave"><input type="password" id="password-repite" name="password-repite" required autocomplete="new-password" minlength="8" placeholder="Mínimo 8 caracteres" /><button type="button" class="ojito" data-ojo="password-repite" aria-label="Mostrar contraseña" title="Mostrar contraseña">👁️</button></div>
         <div class="error-msg">Mínimo 8 caracteres.</div>
       </div>
       <button type="submit" class="btn btn-primary" id="btn-guardar-pass" style="width:100%;">Guardar y entrar</button>
@@ -131,6 +140,20 @@
       if (sesion) { window.location.replace('../index.html'); return; }
       ver('form-password');
     })();
+
+    // Ojito: alterna entre password y text. aria-label cambia también, para
+    // que un lector de pantalla diga en qué estado está.
+    document.querySelectorAll('.ojito').forEach((b) => {
+      b.addEventListener('click', () => {
+        const campo = $('#' + b.dataset.ojo);
+        const oculto = campo.type === 'password';
+        campo.type = oculto ? 'text' : 'password';
+        b.textContent = oculto ? '🙈' : '👁️';
+        b.setAttribute('aria-label', oculto ? 'Ocultar contraseña' : 'Mostrar contraseña');
+        b.title = b.getAttribute('aria-label');
+        campo.focus();
+      });
+    });
 
     /* ---------------------------- ingresar ---------------------------- */
     $('#form-password').addEventListener('submit', async (e) => {
