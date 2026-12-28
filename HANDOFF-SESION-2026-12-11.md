@@ -615,3 +615,43 @@ cuentas por calcular", mandando a calcular algo imposible; ahora dice que hay qu
 **Verificado:** el diff contra la versión del SQL 21 son 27 líneas, todas del bloque de conteo más
 la condición cambiada; el resto del cuerpo va idéntico. Estructura revisada: 1 `create or replace`,
 2 delimitadores `$$`, la variable declarada y usada, y ya no queda rastro de la comparación vieja.
+
+### Subfiltro de tipo de servicio en Cobrar (app móvil, 2026-12-28)
+
+El tipo de servicio solo existía embebido en el texto del detalle (`"Luz · Ate - Amsterdam 280"`),
+así que no se podía filtrar. `api.js` ahora lo expone como campo propio (`servicio`) en cada cuota.
+
+**Dónde se ubicó** (ajustado tras probarlo): se ve en **"Todo" y en "Servicios"**, para poder
+saltar directo a Luz desde la vista general sin pasar por Servicios primero. En Alquiler, Garantías
+y Préstamos no aplica, así que ahí no se dibuja. Tampoco si hay un solo tipo de servicio.
+
+**Elegir un servicio concreto marca "Servicios" arriba automáticamente**: así la vista y los chips
+dicen lo mismo, en vez de quedar en "Todo" mostrando solo luz. Volver a "Todos los servicios" no
+toca el chip de arriba.
+
+Al salir de "Servicios" el subfiltro vuelve a "Todos": si no, un filtro escondido seguiría
+recortando la lista sin que se vea por qué. El mensaje de vacío también distingue "no hay cuotas"
+de "el subfiltro no te deja verlas".
+
+### SQL 52 — limpiar la lista de tipos de servicio (2026-12-28)
+
+En "Registrar recibo" sobraban: **"Internet / WiFi"** (duplicado de "Internet / Wifi", cambia una
+sola letra), **"Teléfono Fijo"** y **"Telefonía"**. Quedan Luz, Agua, Gas, Internet / Wifi,
+Línea Celular y Cable / TV.
+
+**No es un DELETE a secas.** `tipos_servicio` está referenciada por 5 tablas: `medidores`,
+`recibos_generales_servicio`, `calculo_servicios_periodo`, `cuentas_servicio` y
+`contratos_alquiler_servicios_fijos`. Borrar un tipo con un recibo de hace meses falla por llave
+foránea, o dejaría ese recibo huérfano. Por eso:
+
+- sin nada asociado → **se borra**;
+- con algo asociado → **se desactiva** (`activo = false`).
+
+Desactivado desaparece igual de la lista: web y móvil consultan con `.eq('activo', true)`. Y el
+historial queda intacto.
+
+Del par repetido se conserva **el que tenga datos** (se cuentan los registros de las 5 tablas); si
+empatan en cero, queda el de menor `orden`.
+
+El script trae un **paso 1 de solo lectura** para ver qué tiene cada tipo antes de tocar nada, y un
+paso 3 que muestra la lista final. Los `raise notice` dicen cuál se borró y cuál se desactivó.
