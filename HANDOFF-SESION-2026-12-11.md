@@ -516,3 +516,102 @@ archivos mientras se prueba a mano.
 - Interesado **"PRUEBA Claude 24dic"** (celular 988777666)
 - Propietario **"PRUEBA Dueno Claude"** (celular 977666555)
 - Propietario **"PRUEBA Claude Borrar"** (celular 999000111), del 17-dic, si sigue ahí
+
+---
+
+# SESIÓN 2026-12-28 — App móvil: filtros y barra configurable
+
+**SQL 50 confirmado aplicado** (el check de `secciones.estado` ya incluye `en_mantenimiento`).
+**SQL 51 borrado**: Luis aclaró que el "Depa 202 de Antonio" es en realidad el 301 — como el 1er y
+2do piso son un dúplex, los departamentos que siguen son del 3er piso. Las secciones ya estaban
+completas, así que no hacía falta crear nada.
+
+## Hecho
+
+1. **Filtro por tipo de servicio en Recibos generales** (`screens/Recibos.js`), como en Cobrar.
+   Los tipos salen de los recibos cargados, no de una lista fija: si mañana aparece Internet o Gas,
+   el filtro lo muestra solo. **No se dibuja si hay un solo tipo** — filtrar por "todo lo que hay"
+   no sirve de nada. Se agregó también el conteo y el total de lo que queda a la vista, y el
+   mensaje de vacío distingue "no hay recibos" de "el filtro no te deja verlos".
+
+2. **Barra inferior configurable** (`settings.js`, `App.js`, `screens/Ajustes.js`).
+   - `PANTALLAS_MENU` es ahora el catálogo único de las 10 pantallas, con icono, etiqueta larga,
+     etiqueta corta para la barra y descripción. Vive en `settings.js` porque App.js y Ajustes lo
+     necesitan: duplicado, agregar una pantalla obligaría a acordarse de tocar dos lados.
+   - La barra se arma desde `ajustes.tabs`; lo que no esté ahí cae en "Más" automáticamente.
+   - Ajustes → **"Barra de abajo"**: lista con casilla por pantalla. Tope de **4** (con "Más" son 5,
+     que es lo que entra sin que las etiquetas se partan) y mínimo de **2**. Las opciones que
+     romperían esos límites salen atenuadas y no responden, en vez de fallar en silencio.
+   - El orden de la barra sigue el del catálogo, así no salta de posición al marcar.
+   - `sanearTabs()` descarta pantallas que ya no existan y respeta el tope, por si el ajuste viene
+     de una versión vieja.
+   - Si se saca de la barra la pestaña en la que estabas, cae a la primera en vez de quedar sin
+     ninguna marcada.
+
+3. **El aviso rojo de Expo Go que quedaba pegado** (`screens/Login.js`): una contraseña errada es un
+   caso esperado, no una falla del programa, pero `console.error` levanta el LogBox de Expo Go y se
+   queda encima de la app aunque ya hayas entrado — que es el `AuthApiError: Invalid login
+   credentials` de la captura. Ahora ese caso usa `console.warn`; los errores de verdad (red, etc.)
+   siguen con `console.error`.
+
+## Validación
+28 archivos de la app móvil compilan, 333 imports resuelven contra exports reales. La lógica del
+selector se probó en seco: quitar Contratos y poner Lecturas deja
+`Inicio, Cobrar, Recibos, Lecturas`; intentar una quinta se bloquea; bajar de 2 se bloquea.
+**No probado en el celular** (requiere `npx expo start` y el teléfono).
+
+## Cuentas sin medidor ya no bloquean la cobranza (2026-12-28)
+
+**Caso:** Luis creó la cuenta LT07 en Santa Rosa - SJL2 solo para controlar el pago del recibo
+general. Como ninguna sección tiene medidor apuntándole, el paso 3 decía *"Falta calcular 1 cuenta
+de este periodo"* y no dejaba generar la cobranza de Lt14 y Lt15, que sí estaban listas.
+
+**Arreglo** (`assets/js/servicios.js`): se traen los medidores de la propiedad y se marca como
+"no reparte" toda cuenta a la que ningún medidor apunta. Esas cuentas:
+- muestran el distintivo **"Solo control de pago"** en vez del botón Calcular, explicando por qué;
+- **no entran** en el conteo de cuentas pendientes ni frenan el paso 3;
+- se listan en el paso 3 por nombre: *"No se reparten N cuentas (LT07): sin medidores asignados…"*.
+
+Se detecta solo, sin un campo extra que haya que acordarse de marcar. Y se nombra en voz alta a
+propósito: si en realidad faltaba asignar un medidor, conviene enterarse ahí y no cuando el
+inquilino reclame.
+
+**Verificado en seco** con el caso de la captura (Lt14 y Lt15 calculadas, LT07 sin medidores):
+faltan 0 → se puede generar. Antes: faltan 1 → bloqueado. **No probado en navegador**: la sesión
+del sistema estaba vencida y no se escriben credenciales.
+
+### Mismo arreglo en la app móvil (2026-12-28)
+
+En `Calcular cuotas` la cuenta LT07 salía con "S/ 0.00 a cobrar" y un botón verde de confirmar que
+no hacía nada: abría el aviso *"Sin datos: no hay lecturas ni montos para calcular"*. Y además
+frenaba el paso 4 con *"Primero confirma el cálculo de todas las cuentas"*.
+
+- `src/calculo.js`: cada cuenta gana `soloControl` (sin detalle y sin ninguna fila válida, o sea
+  nada que repartir). `todasCalculadas` las ignora, y se expone `cuentasSoloControl` para el aviso.
+- `src/screens/Calculo.js`: esas cuentas muestran **Pill "Solo control de pago"** y una explicación,
+  **sin botón verde y sin la línea de "Total a cobrar"** — un total de S/ 0.00 ahí solo confundía.
+  El paso 4 se habilita y nombra lo que dejó fuera: *"No se reparte 1 cuenta (LT07): sin medidores
+  asignados."*
+
+**Verificado en seco** con el caso real: Lt14 y Lt15 → botón Deshacer; LT07 → Pill sin botón;
+paso 4 habilitado. Antes: `todasCalculadas = false` → bloqueado.
+
+### SQL 52 — la validación del servidor era el bloqueo de fondo
+
+Después de arreglar web y móvil, el aviso seguía saliendo al confirmar:
+*"✕ Faltan 1 cuenta(s) por calcular antes de generar la cobranza de este periodo."*
+
+La validación vive en la función de Postgres `generar_cobranzas_servicio` (SQL 21), que exigía un
+cálculo guardado por CADA recibo del periodo. **Web y app móvil llaman esa misma función**, por eso
+el error aparecía en los dos: un solo SQL arregla ambos.
+
+`52_cuentas-sin-medidor-no-frenan-cobranza.sql` cuenta aparte los recibos *que hay que calcular*
+(los de cuenta única, o los de una cuenta con al menos un medidor activo) y valida contra ese
+número. Mismo criterio que el front, detectado solo, sin campo nuevo que marcar.
+
+También mejora el caso límite en que NINGUNA cuenta tiene medidores: antes habría dicho "faltan N
+cuentas por calcular", mandando a calcular algo imposible; ahora dice que hay que asignar medidores.
+
+**Verificado:** el diff contra la versión del SQL 21 son 27 líneas, todas del bloque de conteo más
+la condición cambiada; el resto del cuerpo va idéntico. Estructura revisada: 1 `create or replace`,
+2 delimitadores `$$`, la variable declarada y usada, y ya no queda rastro de la comparación vieja.

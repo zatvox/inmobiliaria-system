@@ -1450,11 +1450,22 @@ async function buscarRecibosCalculo() {
 
   try {
     const tipoServicio = tiposServicioCache.find((t) => t.id === tipoServicioId);
-    const [recibos, calculos, detalleTodos] = await Promise.all([
+    const [recibos, calculos, detalleTodos, medidoresProp] = await Promise.all([
       listRecibosGenerales({ propiedadId }),
       listCalculosPeriodo({ propiedadId }),
       listDetalleCalculoPorPeriodo({ propiedadId, tipoServicioId, periodo }),
+      listMedidores({ propiedadId, soloActivos: true }),
     ]);
+
+    /**
+     * Una cuenta "no reparte" cuando ninguna sección tiene medidor apuntándole.
+     * Pasa con las cuentas que se registran solo para controlar el pago del
+     * recibo general (el caso de LT07): no hay a quién prorratearle nada, así
+     * que no tiene sentido que bloqueen la cobranza de las demás.
+     * Se detecta solo, sin un campo extra que haya que acordarse de marcar.
+     */
+    const cuentasConMedidor = new Set(medidoresProp.filter((m) => m.cuenta_servicio_id).map((m) => m.cuenta_servicio_id));
+    const noReparte = (r) => !!r.cuenta_servicio_id && !cuentasConMedidor.has(r.cuenta_servicio_id);
     const recibosDelPeriodo = recibos.filter((r) => r.tipo_servicio_id === tipoServicioId && r.periodo === periodo);
     if (!recibosDelPeriodo.length) {
       // Sin recibo del periodo: se estima con el recibo del mes anterior,
@@ -1507,6 +1518,10 @@ async function buscarRecibosCalculo() {
         const btnDeshacer = el('button', { class: 'btn btn-tertiary btn-sm', 'data-admin-only': '' }, '↩ Deshacer cálculo');
         btnDeshacer.addEventListener('click', () => deshacerCalculo(recibo, btnDeshacer));
         card.append(btnDeshacer);
+      } else if (noReparte(recibo)) {
+        card.append(el('span', { class: 'badge badge-neutral', style: 'margin-right:8px;' }, 'Solo control de pago'));
+        card.append(el('p', { style: 'color:var(--gray-500); margin-top:8px;' },
+          'Ninguna sección tiene medidor en esta cuenta, así que no hay nada que prorratear. No bloquea la cobranza del periodo. Si debería repartirse, asígnale medidores en la pestaña "Medidores".'));
       } else {
         card.append(el('button', { class: 'btn btn-secondary btn-sm', onclick: () => cargarDetalleRecibo(recibo, tipoServicio) }, 'Calcular esta cuenta'));
       }
@@ -1516,7 +1531,10 @@ async function buscarRecibosCalculo() {
 
     // Paso final: juntar el detalle de todas las cuentas ya calculadas y
     // generar una sola cuota combinada por inquilino/sección.
-    const todasCalculadas = recibosDelPeriodo.every((r) => calculadosIds.has(r.id));
+    // Solo las cuentas que de verdad reparten pueden frenar la cobranza.
+    const recibosQueReparten = recibosDelPeriodo.filter((r) => !noReparte(r));
+    const soloControl = recibosDelPeriodo.filter(noReparte);
+    const todasCalculadas = recibosQueReparten.every((r) => calculadosIds.has(r.id));
     const pendientesPorFacturar = detalleTodos.filter((d) => !d.cuota_id);
     const yaFacturado = detalleTodos.length > 0 && pendientesPorFacturar.length === 0;
     const secciones = new Set(pendientesPorFacturar.map((d) => d.seccion_id)).size;
@@ -1527,12 +1545,18 @@ async function buscarRecibosCalculo() {
     if (yaFacturado) {
       cardFinal.append(el('p', {}, el('span', { class: 'badge badge-disponible' }, '✓ Cobranzas de este periodo ya generadas')));
     } else if (!todasCalculadas) {
-      const faltan = recibosDelPeriodo.length - calculadosIds.size;
+      const faltan = recibosQueReparten.filter((r) => !calculadosIds.has(r.id)).length;
       cardFinal.append(el('p', { style: 'color:var(--gray-500);' }, `Falta calcular ${faltan} cuenta${faltan === 1 ? '' : 's'} de este periodo antes de poder generar la cobranza combinada.`));
     } else if (!pendientesPorFacturar.length) {
       cardFinal.append(el('p', { style: 'color:var(--gray-500);' }, 'No hay consumo calculado todavía para generar cobranzas (revisa que las lecturas existan).'));
     } else {
-      cardFinal.append(el('p', { style: 'margin-bottom:8px;' }, `Todas las cuentas están calculadas. Se generará 1 cuota por sección (${secciones} sección${secciones === 1 ? '' : 'es'} con consumo pendiente de facturar).`));
+      cardFinal.append(el('p', { style: 'margin-bottom:8px;' }, `Todas las cuentas que se reparten están calculadas. Se generará 1 cuota por sección (${secciones} sección${secciones === 1 ? '' : 'es'} con consumo pendiente de facturar).`));
+      if (soloControl.length) {
+        // Se dice explícitamente: si en realidad faltaba asignar un medidor,
+        // conviene enterarse acá y no cuando el inquilino reclame.
+        cardFinal.append(el('p', { style: 'color:var(--gray-500); font-size:13px; margin-bottom:8px;' },
+          `No se reparte${soloControl.length === 1 ? '' : 'n'} ${soloControl.length} cuenta${soloControl.length === 1 ? '' : 's'} (${soloControl.map((r) => r.cuenta_servicio?.codigo ?? '—').join(', ')}): sin medidores asignados, se registra${soloControl.length === 1 ? '' : 'n'} solo para controlar el pago del recibo.`));
+      }
       cardFinal.append(el('button', { class: 'btn btn-primary', id: 'btn-generar-cobranzas', onclick: () => generarCobranzas(propiedadId, tipoServicioId, periodo, tipoServicio, secciones) }, 'Generar cobranzas del periodo'));
     }
     contenedor.append(cardFinal);
