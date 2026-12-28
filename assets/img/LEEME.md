@@ -1,39 +1,48 @@
-# Imágenes del landing
+# Fotos de la portada (hero)
 
-## Fondo de la portada — `hero-1.jpg`, `hero-2.jpg`, `hero-3.jpg`, `hero-4.jpg`
+## Cómo se llaman
 
-El landing rota estas fotos con una fundida lenta (6,5 s cada una). **Solo hay que
-dejarlas aquí con ese nombre**: el script precarga cada una y arma el carrusel con
-las que existan. Si pones una sola, se queda fija. Si no pones ninguna, el CSS trae
-un respaldo con degradados y la portada igual se ve bien.
+Van en esta misma carpeta como `hero-1`, `hero-2`… hasta `hero-8`.
+Numéralas **seguidas, sin saltos** (1, 2, 3…): el carrusel corta en la primera
+que falta. La extensión puede ser `.jpg`, `.jpeg`, `.png` o `.webp` — el landing prueba
+esas cuatro en ese orden y se queda con la primera que exista, así que puedes
+cambiar un PNG por un JPG sin tocar una línea de código.
 
-### Qué buscar
-Dúplex o casa de dos/tres pisos de urbanización limeña, de día, fachada completa.
-NO mansión de lujo ni penthouse frente al mar: el inventario real son departamentos
-de S/ 1,200 a S/ 2,500 en Ate, SJL y Huachipa, y una portada que promete otra cosa
-espanta al dueño ("esto no es para gente como yo") y al interesado ("no me alcanza").
+No hace falta llenar las 8 ranuras. Con 3 ya se siente un carrusel; con 1 sola
+la portada queda fija y se ve bien igual. Si no hay ninguna, el degradado azul
+acero del CSS se sostiene solo y la página nunca se ve rota.
 
-### Formato
-- **Horizontal**, mínimo 1920 px de ancho. Una foto vertical se recorta muy mal en
-  una portada ancha: se pierde la fachada y queda un pedazo de pared.
-- JPG optimizado, idealmente bajo 300 KB cada una (la portada carga en celular con
-  datos móviles). Para comprimir sin instalar nada: squoosh.app
-- El encuadre útil es la franja central: el texto va encima del tercio izquierdo,
-  así que lo importante de la fachada conviene que esté al centro o a la derecha.
+## Cómo se comportan
 
-### De dónde sacarlas, sin problemas de licencia
-- **Unsplash** (unsplash.com) — gratis, uso comercial, sin atribución obligatoria.
-- **Pexels** (pexels.com) — igual.
+1. Entran de una en una, con un fundido de 2.2 s y un zoom lento.
+2. Cada foto se queda 6.5 s.
+3. Al terminar la vuelta se apagan todas y queda **solo el fondo azul acero**
+   durante 10 s.
+4. Después el carrusel vuelve a arrancar.
 
-Buscar: `two story house exterior`, `modern townhouse`, `residential duplex facade`,
-`casa dos pisos`.
+Con 5 fotos el ciclo completo dura unos 45 s. El respiro en azul es a propósito:
+sin él la portada se siente un televisor y compite con el botón de registro.
 
-### ⚠️ Lo que NO se puede usar
-- **Imágenes con marca de agua** (Shutterstock, Getty, Adobe Stock, Alamy…). Esa marca
-  es una vista previa: la foto no está pagada y usarla es infracción de derechos de autor.
-- Fotos sacadas de Google Imágenes o de portales inmobiliarios (Urbania, Adondevivir,
-  Properati). Casi todas tienen dueño.
-- Fotos de inmuebles que no sean tuyos ni de tus clientes, aunque no tengan marca.
+No lleva flechas ni puntos tampoco a propósito — es ambiente, no algo para
+navegar.
 
-Lo más seguro y lo que mejor convierte a mediano plazo: **fotos propias de los
-inmuebles que ya colocaste**. Son reales, son de Lima y son tuyas.
+## Qué foto funciona
+
+- **Horizontal**, mínimo 1600 px de ancho. Por debajo se ve pixelada en pantallas grandes.
+- Peso: idealmente menos de 500 KB cada una. Son lo primero que carga la página.
+- El velo oscuro cae con más fuerza sobre la **izquierda**, que es donde va el
+  titular. Deja lo interesante de la foto hacia el **centro o la derecha**.
+- Lo que mejor convierte son **tus propias fotos** de los inmuebles que ya
+  colocaste. Una fachada real de Ate o SJL dice más que un penthouse de stock:
+  la portada funciona como filtro y le avisa a la gente si este servicio es
+  para ellos.
+
+## Qué NO puedes usar
+
+- Fotos con marca de agua (Shutterstock, Getty, Freepik premium). Aunque se vea
+  tenue, es la prueba de que no tienes licencia.
+- Fotos sacadas de Google Imágenes sin revisar la licencia.
+- Capturas de portales de anuncios (Urbania, Adondevivir, Properati) — las fotos
+  son del anunciante, no del portal.
+
+Bancos gratuitos con licencia de uso comercial: Unsplash, Pexels, Pixabay.

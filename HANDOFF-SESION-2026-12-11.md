@@ -655,3 +655,96 @@ empatan en cero, queda el de menor `orden`.
 
 El script trae un **paso 1 de solo lectura** para ver qué tiene cada tipo antes de tocar nada, y un
 paso 3 que muestra la lista final. Los `raise notice` dicen cuál se borró y cuál se desactivó.
+
+---
+
+# SESIÓN 2026-12-28 (tarde) — Portada con fotos
+
+## Servicios limpios (SQL 52 corrido)
+
+La lista quedó en seis: Luz · Agua · Gas · Internet / Wifi · Línea Celular ·
+Cable / TV. Se fueron el Internet/WiFi repetido y Teléfono Fijo; Telefonía quedó
+desactivada. Luis lo commiteó como `23688fc`.
+
+## Restos de prueba borrados
+
+`mobile-app/dist/` y `mobile-app/export.log` eran de un intento mío de
+`expo export` del 17-dic. Borrados con permiso de Luis.
+
+**Siguen vivas** tres fichas de prueba en la base, que necesitan sesión iniciada:
+interesado "PRUEBA Claude 24dic" (988777666) y propietarios "PRUEBA Dueno Claude"
+(977666555) y "PRUEBA Claude Borrar" (999000111). La sesión de Luis venció y no
+se teclean credenciales, así que quedan para cuando él entre.
+
+## El carrusel no se veía
+
+Luis subió cinco fotos y no aparecían. La causa no era el código del ciclo sino
+la extensión: el script pedía `hero-1.jpg … hero-4.jpg` y los archivos eran
+`.png`. Ninguno cargaba, el filtro los descartaba a todos y la portada se
+quedaba con el degradado de respaldo — que es justo lo que ese filtro existe
+para evitar, así que no se veía roto, solo vacío.
+
+Ahora cada ranura prueba `jpg`, `jpeg`, `png`, `webp` y se queda con la primera
+que exista, de modo que cambiar un PNG por un JPG no toca el código. Las ranuras
+se resuelven **en orden y se corta en la primera vacía**: con cinco fotos la
+página pide nueve archivos en vez de diecisiete. El precio es que hay que
+numerarlas seguidas; está avisado en `assets/img/LEEME.md`.
+
+## El ciclo que pidió Luis
+
+Las fotos pasan de una en una (6.5 s cada una, fundido de 2.2 s, zoom lento que
+se reinicia en cada pasada). Al terminar la vuelta se apagan **todas** y queda
+solo el azul acero del CSS 10 s; después vuelve a arrancar. Con cinco fotos el
+ciclo entero dura 44.7 s.
+
+La capa entrante sube de `z-index` y la saliente se apaga recién cuando el
+fundido terminó. Si se apagaran a la vez se asomaría el fondo entre foto y foto,
+que es exactamente el parpadeo que el descanso de 10 s busca que se note *una*
+vez por vuelta y no cinco.
+
+**Verificado en Live Server:** las cinco capas se crean con los cinco archivos,
+la transición mide 2.2 s, y apagando las capas a mano se confirma que el
+descanso deja la portada en azul acero limpio. El recorrido completo se simuló
+con reloj falso: 0 / 6.5 / 13 / 19.5 / 26 s, apagado a los 32.5 s, reinicio a
+los 44.7 s.
+
+## Velo aclarado
+
+El degradado sobre la foto iba de `.95` a `.38`. Con eso la foto casi no se
+notaba: se pagaba el peso de cinco imágenes para no verlas. Bajado a `.88` →
+`.24`. El titular sigue sobre azul muy oscuro y conserva su `text-shadow`.
+
+## Peso: 4.07 MB → 524 KB
+
+Las cinco fotos pesaban 4.07 MB. Eso es lo primero que carga la página y, en
+datos móviles, son varios segundos de pantalla vacía antes de leer el titular.
+Convertidas a JPEG progresivo (calidad 82, tope 1920 px de ancho): 524 KB, 87 %
+menos.
+
+Los PNG originales **no se borraron**: están en `assets/img/_originales-png/`,
+carpeta añadida a `.gitignore` para que no viajen al repo. Luis decide si los
+borra.
+
+## Pendiente real: las fotos son miniaturas
+
+Al convertirlas salieron los tamaños de origen, y ahí está el problema de fondo:
+
+| archivo | tamaño | sirve |
+|---|---|---|
+| hero-1 | 395×258 | no, muy chica |
+| hero-2 | 1200×800 | justo |
+| hero-3 | 720×532 | no |
+| hero-4 | 774×828 | no, y es casi cuadrada |
+| hero-5 | 700×875 | no, y es vertical |
+
+Son las miniaturas de la galería, no los originales. Estiradas a 1920 px se ven
+blandas, y las dos verticales se recortan tanto que se pierde la casa. Se
+confirmó forzando hero-5 en pantalla.
+
+Para una portada hacen falta horizontales de 1600 px o más. Unsplash, Pexels y
+Pixabay dan el original gratis con licencia comercial; hay que entrar a la foto
+y descargar el tamaño grande, no guardar la imagen de la grilla.
+
+Lo que mejor convierte igual son fotos propias de los inmuebles ya colocados:
+una fachada real de Ate dice más que un render de stock, y la portada funciona
+como filtro de a quién le sirve esto.

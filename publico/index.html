@@ -56,7 +56,7 @@ a{color:inherit}
 
 /* --------------------------------- hero ---------------------------------- */
 /* Foto a sangre con velo oscuro, el patrón estándar del rubro (HomeLight,
-   Compass). La foto va en assets/img/hero.jpg; si no está, el degradado solo
+   Compass). Las fotos van en assets/img/hero-N; si no están, el degradado solo
    ya se sostiene, así que la página nunca se ve rota. */
 .hero{position:relative;color:#fff;overflow:hidden;
       min-height:min(76vh,700px);display:flex;align-items:center;padding:86px 0 104px}
@@ -74,13 +74,16 @@ a{color:inherit}
    controles ahí competirían con el botón de registro, que es lo que importa. */
 .fondos{position:absolute;inset:0;z-index:0;overflow:hidden}
 .fondo{position:absolute;inset:0;background-size:cover;background-position:center 60%;
-       opacity:0;transition:opacity 1.6s ease-in-out;transform:scale(1.05);animation:zoomlento 26s ease-out forwards}
+       opacity:0;transition:opacity 2.2s ease-in-out;transform:scale(1.06)}
 .fondo.on{opacity:1}
+/* El zoom se reinicia en cada pasada: la clase se quita y se vuelve a poner,
+   si no, la segunda vuelta mostraría las fotos ya quietas. */
+.fondo.zoom{animation:zoomlento 9s ease-out forwards}
 @keyframes zoomlento{to{transform:scale(1)}}
 @media(prefers-reduced-motion:reduce){ .fondo{animation:none;transform:none;transition:none} }
 .hero::after{content:'';position:absolute;inset:0;z-index:1;
-  background:linear-gradient(100deg, rgba(10,24,40,.95) 0%, rgba(13,32,52,.88) 42%, rgba(13,32,52,.52) 72%, rgba(13,32,52,.38) 100%),
-             linear-gradient(180deg, rgba(10,24,40,.55) 0%, transparent 28%, rgba(10,24,40,.6) 100%)}
+  background:linear-gradient(100deg, rgba(10,24,40,.88) 0%, rgba(13,32,52,.76) 42%, rgba(13,32,52,.40) 72%, rgba(13,32,52,.24) 100%),
+             linear-gradient(180deg, rgba(10,24,40,.48) 0%, transparent 30%, rgba(10,24,40,.55) 100%)}
 .hero .wrap{position:relative;z-index:2}
 .eyebrow{display:inline-block;font-size:.8rem;font-weight:700;letter-spacing:.14em;text-transform:uppercase;
          color:#F0DCB4;background:rgba(201,146,47,.22);border:1px solid rgba(201,146,47,.42);
@@ -227,9 +230,9 @@ footer a{text-decoration:none} footer a:hover{text-decoration:underline}
 
 <!-- =============================== HERO =============================== -->
 <section class="hero">
-  <!-- Las fotos van en assets/img/ como hero-1.jpg, hero-2.jpg… El script de
-       abajo solo deja las que existan de verdad; una que falte se descarta
-       sola y no deja un hueco negro. -->
+  <!-- Las fotos van en assets/img/ como hero-1, hero-2… en .png o .jpg (hasta
+       hero-8). El script de abajo solo deja las que existan de verdad; una que
+       falte se descarta sola y no deja un hueco negro. -->
   <div class="fondos" id="fondos" aria-hidden="true"></div>
   <div class="wrap hero-grid">
     <div>
@@ -449,35 +452,83 @@ footer a{text-decoration:none} footer a:hover{text-decoration:underline}
 
   // Carrusel de fondo. Cada imagen se precarga: solo entra al ciclo la que
   // realmente cargó, así una foto faltante no deja la portada en negro.
+  // Ciclo: pasa las fotos de una en una, y al terminar la vuelta se apagan
+  // todas para que se vea el azul acero del CSS unos segundos; después vuelve
+  // a arrancar. El respiro hace que la portada no se sienta un televisor.
   (async () => {
-    const candidatas = ['hero-1.jpg', 'hero-2.jpg', 'hero-3.jpg', 'hero-4.jpg'];
+    const RANURAS = 8;              // hero-1 … hero-8; usa las que existan
+    const EXTS = ['jpg', 'jpeg', 'png', 'webp'];
+    const PASO = 6500;              // cuánto se queda cada foto
+    const FUNDIDO = 2200;           // debe coincidir con la transición del CSS
+    const DESCANSO = 10000;         // azul acero entre vuelta y vuelta
+
     const cargar = (archivo) => new Promise((ok) => {
       const img = new Image();
       img.onload = () => ok(archivo);
       img.onerror = () => ok(null);
       img.src = `../assets/img/${archivo}`;
     });
-    const validas = (await Promise.all(candidatas.map(cargar))).filter(Boolean);
+    // Por ranura prueba las extensiones en orden y se queda con la primera que
+    // cargue, para poder cambiar un .png por un .jpg sin tocar el código.
+    const resolver = async (n) => {
+      for (const ext of EXTS) {
+        const hallada = await cargar(`hero-${n}.${ext}`);
+        if (hallada) return hallada;
+      }
+      return null;
+    };
+    // Se resuelven en orden y se corta en la primera ranura vacía: así una
+    // portada con 3 fotos no sale a pedir hero-4 … hero-8 en cuatro
+    // extensiones cada vez que alguien abre la página. Por eso hay que
+    // numerarlas seguidas, sin saltos.
+    const validas = [];
+    for (let n = 1; n <= RANURAS; n += 1) {
+      const hallada = await resolver(n);
+      if (!hallada) break;
+      validas.push(hallada);
+    }
     if (!validas.length) return;                      // sin fotos queda el respaldo del CSS
 
     const cont = document.getElementById('fondos');
-    const capas = validas.map((archivo, i) => {
+    const capas = validas.map((archivo) => {
       const d = document.createElement('div');
-      d.className = 'fondo' + (i === 0 ? ' on' : '');
+      d.className = 'fondo';
       d.style.backgroundImage = `url('../assets/img/${archivo}')`;
       cont.appendChild(d);
       return d;
     });
-    if (capas.length < 2) return;                     // con una sola no hay nada que rotar
 
-    let actual = 0;
-    const lento = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (lento) return;
-    setInterval(() => {
-      capas[actual].classList.remove('on');
-      actual = (actual + 1) % capas.length;
-      capas[actual].classList.add('on');
-    }, 6500);
+    // Con el movimiento reducido se deja una foto fija y no se rota nada.
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      capas[0].classList.add('on');
+      return;
+    }
+
+    let i = 0, z = 1, anterior = null;
+    const siguiente = () => {
+      const capa = capas[i];
+      // La entrante va encima; la anterior se apaga recién cuando el fundido
+      // terminó, para que entre una y otra no se asome el fondo.
+      capa.style.zIndex = ++z;
+      capa.classList.add('on');
+      capa.classList.remove('zoom');
+      void capa.offsetWidth;                          // fuerza el reinicio del zoom
+      capa.classList.add('zoom');
+      if (anterior && anterior !== capa) {
+        const vieja = anterior;
+        setTimeout(() => vieja.classList.remove('on'), FUNDIDO);
+      }
+      anterior = capa;
+      i += 1;
+      if (i < capas.length) { setTimeout(siguiente, PASO); return; }
+      // Fin de la vuelta: apaga la última, descansa en azul acero y reinicia.
+      setTimeout(() => {
+        capa.classList.remove('on');
+        i = 0; z = 1; anterior = null;
+        setTimeout(siguiente, FUNDIDO + DESCANSO);
+      }, PASO);
+    };
+    siguiente();
   })();
 
   // Barra de progreso de lectura.

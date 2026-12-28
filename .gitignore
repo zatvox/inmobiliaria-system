@@ -4,3 +4,6 @@ mobile-app/
 # Sitio público de alquileres: es un repo aparte (github.com/zatvox/alquileres),
 # con su propio .git. Se mantiene acá como fuente, pero se publica desde su repo.
 _publico-alquileres/
+
+# Fotos originales del hero sin optimizar (quedan solo en tu maquina)
+assets/img/_originales-png/
