@@ -1,6 +1,7 @@
 import { initShell } from './main.js';
 import { getDashboardKpis } from './supabase-data.js';
 import { showToast, ESTADO_LABELS, formatCurrency } from './utils.js';
+import { seccionesParaCalce, interesadosActivos, interesadosQueCalzan } from './calce.js';
 
 async function main() {
   const profile = await initShell('dashboard');
@@ -25,6 +26,7 @@ async function main() {
       cards[3].append(sub);
     }
     montarFiltroMes(kpis.cuotasPendientes ?? [], cards[4]);
+    pintarCalce();   // en paralelo: no debe retrasar los KPI
 
     const breakdown = document.getElementById('estado-breakdown');
     breakdown.innerHTML = '';
@@ -125,3 +127,53 @@ function montarFiltroMes(cuotas, card) {
 }
 
 main();
+
+/**
+ * Aviso de calce: para cada inmueble libre, cuántos interesados registrados lo
+ * estaban buscando. Es el cruce que de otro modo hay que hacer a mano cada vez
+ * que se desocupa algo, y es justo cuando menos tiempo hay para hacerlo.
+ */
+async function pintarCalce() {
+  const cont = document.getElementById('calce-alerta');
+  if (!cont) return;
+  try {
+    const [secciones, interesados] = await Promise.all([seccionesParaCalce(), interesadosActivos()]);
+    const conCalce = secciones
+      .map((s) => ({ seccion: s, gente: interesadosQueCalzan(s, interesados) }))
+      .filter((x) => x.gente.length)
+      .sort((a, b) => b.gente.length - a.gente.length);
+    if (!conCalce.length) return;
+
+    const total = conCalce.reduce((n, x) => n + x.gente.length, 0);
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.style.cssText = 'margin-bottom:16px; border-left:4px solid var(--color-success);';
+    card.innerHTML = `<div class="card-title">🎯 ${total} interesado(s) calzan con ${conCalce.length} inmueble(s) libre(s)</div>
+      <p style="color:var(--gray-500); margin:0 0 12px; font-size:14px;">
+        Coinciden en distrito y presupuesto. Desde Interesados los conviertes en oportunidad.</p>`;
+
+    conCalce.slice(0, 6).forEach((x) => {
+      const p = x.seccion.propiedades ?? {};
+      const fila = document.createElement('div');
+      fila.style.cssText = 'display:flex; justify-content:space-between; gap:12px; align-items:center; padding:9px 0; border-top:1px solid var(--gray-200,#e5e7eb); flex-wrap:wrap;';
+      fila.innerHTML = `<div><strong>${p.nombre_referencial ?? ''} · ${x.seccion.nombre}</strong>
+          <div style="font-size:13px; color:var(--gray-500);">${p.distrito ?? ''}${
+            x.seccion.precio_alquiler_referencial ? ` · ${formatCurrency(x.seccion.precio_alquiler_referencial)}` : ''}</div></div>
+        <div style="font-size:13px; text-align:right;">
+          <span class="badge badge-disponible">${x.gente.length} interesado(s)</span>
+          <div style="color:var(--gray-500); margin-top:3px;">${x.gente.slice(0, 3).map((g) => g.interesado.nombre.split(' ')[0]).join(', ')}${
+            x.gente.length > 3 ? ` y ${x.gente.length - 3} más` : ''}</div></div>`;
+      card.append(fila);
+    });
+
+    const ir = document.createElement('a');
+    ir.className = 'btn btn-primary btn-sm';
+    ir.href = 'pages/interesados.html';
+    ir.textContent = 'Ver interesados';
+    ir.style.marginTop = '14px';
+    card.append(ir);
+    cont.append(card);
+  } catch (e) {
+    console.warn('No se pudo calcular el calce', e);   // nunca debe tumbar el dashboard
+  }
+}

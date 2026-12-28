@@ -108,7 +108,7 @@
 }
 .badge-disponible, .badge-vigente { background: var(--color-info-bg); color: var(--color-info); }
 .badge-alquilado, .badge-pagada, .badge-vendido, .badge-verificado, .badge-resuelto { background: var(--color-success-bg); color: var(--color-success); }
-.badge-por_vencer, .badge-parcial, .badge-reservado, .badge-en_proceso { background: var(--color-warning-bg); color: var(--color-warning); }
+.badge-por_vencer, .badge-parcial, .badge-reservado, .badge-en_proceso, .badge-en_mantenimiento { background: var(--color-warning-bg); color: var(--color-warning); }
 .badge-vencido, .badge-vencida, .badge-inactivo, .badge-perdido, .badge-anulada, .badge-anulado { background: var(--color-danger-bg); color: var(--color-danger); }
 .badge-neutral { background: var(--gray-100); color: var(--gray-700); }
 

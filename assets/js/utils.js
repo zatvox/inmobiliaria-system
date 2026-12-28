@@ -194,7 +194,8 @@ export function setLoading(button, isLoading, labelWhileLoading = 'Guardando…'
 /* ------------------------------ Etiquetas de estado ------------------------ */
 export const ESTADO_LABELS = {
   disponible: 'Disponible', en_venta: 'En venta', en_alquiler: 'En alquiler',
-  vendido: 'Vendido', alquilado: 'Alquilado', reservado: 'Reservado', inactivo: 'Inactivo',
+  vendido: 'Vendido', alquilado: 'Alquilado', reservado: 'Reservado',
+  en_mantenimiento: 'En mantenimiento', inactivo: 'Inactivo',
   vigente: 'Vigente', por_vencer: 'Por vencer', vencido: 'Vencido', renovado: 'Renovado', finalizado: 'Finalizado',
   pendiente: 'Pendiente', pagada: 'Pagada', parcial: 'Parcial', vencida: 'Vencida', anulada: 'Anulada', anulado: 'Anulado',
   registrado: 'Registrado', verificado: 'Verificado',

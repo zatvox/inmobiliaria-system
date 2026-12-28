@@ -629,6 +629,19 @@ async function prellenarDesdeAnterior(prevId) {
     docBase = mergeDeep(d, {});
     delete docBase.fechaFirma;
     docBase.renovacion = { es: true, fechaAnterior: prev.fecha_inicio ?? '' };
+
+    // La garantía NO se vuelve a cobrar en una renovación: el inquilino ya la
+    // entregó con el contrato anterior y sigue en poder del propietario. Antes
+    // se copiaba el plan de cuotas tal cual y el contrato nuevo pedía pagarla
+    // otra vez. Se conserva el monto (hay que decir cuánto está retenido) y se
+    // limpian el plan y los abonos, que pertenecen al contrato que terminó.
+    if (docBase.garantia && Number(docBase.garantia.monto) > 0) {
+      const teniaPlan = (docBase.garantia.plan ?? []).some((x) => Number(x.monto) > 0);
+      docBase.garantia.plan = [];
+      docBase.garantia.abonos = [];
+      docBase.garantia.yaEntregada = true;
+      if (teniaPlan) setTimeout(() => showToast('La garantía del contrato anterior se da por entregada: se quitó el plan de cuotas. Si vas a cobrar una ampliación, agrégala a mano.', 'info', 9000), 600);
+    }
     llenarCamposDoc();
     qs('#al-doc-tipo').value = 'renovacion';
     actualizarVisibilidadDoc();

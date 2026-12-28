@@ -262,7 +262,7 @@ footer a{text-decoration:none} footer a:hover{text-decoration:underline}
 <!-- ============================= EL PROBLEMA ============================= -->
 <section class="oscura" id="problema" style="padding-top:0">
   <div class="prueba"><div class="wrap">
-    <div class="rev"><b>+14</b><span>inmuebles ya colocados con inquilino</span></div>
+    <div class="rev"><b id="n-colocados">+14</b><span>inmuebles ya colocados con inquilino</span></div>
     <div class="rev"><b>5 distritos</b><span>Ate, SJL, Huachipa, Santa Anita y Centro</span></div>
     <div class="rev"><b>S/ 0</b><span>registrarte no cuesta nada, ni para dueños ni para inquilinos</span></div>
   </div></div>
@@ -431,6 +431,21 @@ footer a{text-decoration:none} footer a:hover{text-decoration:underline}
 
 <script>
   document.getElementById('anio').textContent = new Date().getFullYear();
+
+  // La cifra de colocados sale de la base, no escrita a mano: si se queda
+  // vieja, el visitante la nota y es justo donde se juega la credibilidad.
+  // Si la consulta falla, se queda el número del HTML como respaldo.
+  (async () => {
+    try {
+      const { createClient } = await import('https://esm.sh/@supabase/supabase-js@2');
+      const cfg = await import('../assets/js/config.js');
+      const sb = createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY, { auth: { persistSession: false } });
+      const { data, error } = await sb.rpc('public_inmuebles_alquiler');
+      if (error) throw error;
+      const n = (data ?? []).filter((i) => i.estado_pub === 'alquilado').length;
+      if (n > 0) document.getElementById('n-colocados').textContent = `+${n}`;
+    } catch (e) { console.warn('No se pudo actualizar el contador', e); }
+  })();
 
   // Carrusel de fondo. Cada imagen se precarga: solo entra al ciclo la que
   // realmente cargó, así una foto faltante no deja la portada en negro.

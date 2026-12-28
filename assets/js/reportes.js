@@ -225,7 +225,25 @@ function bindDescarga(wrapperId, selectorNodo, nombreFn) {
 /* ===== Columnas redimensionables en todos los reportes ===== */
 // Arrastra el borde derecho de un encabezado para agrandar/achicar la columna; doble clic en el borde la restablece.
 // El ancho se recuerda mientras cambias filtros y se respeta al descargar PDF/PNG.
-const anchosRz = new Map();
+/* El ancho y el orden de columnas se guardan en el navegador: acomodar un
+   reporte toma un rato y perderlo al recargar obliga a rehacerlo cada vez.
+   La clave incluye los títulos de las columnas, así que si el reporte cambia de
+   estructura la preferencia vieja deja de aplicar sola, sin quedar pegada. */
+const LS_RZ = 'reportes-columnas-v1';
+
+function leerGuardado() {
+  try { return JSON.parse(localStorage.getItem(LS_RZ) ?? '{}'); } catch { return {}; }
+}
+function guardarRz() {
+  try {
+    localStorage.setItem(LS_RZ, JSON.stringify({
+      anchos: Object.fromEntries(anchosRz), orden: Object.fromEntries(ordenRz),
+    }));
+  } catch (e) { console.warn('No se pudo guardar el ajuste de columnas', e); }  // modo incógnito o sin espacio
+}
+
+const _rzGuardado = leerGuardado();
+const anchosRz = new Map(Object.entries(_rzGuardado.anchos ?? {}));
 function claveRz(tabla) {
   return `${tabla.closest('.tab-panel')?.id ?? ''}|${[...(tabla.tHead?.rows[0]?.cells ?? [])].map((c) => c.textContent.trim()).join('/')}`;
 }
@@ -249,7 +267,7 @@ function moverColumna(tabla, de, a) {
     tr.insertBefore(celda, ref);
   });
 }
-const ordenRz = new Map(); // clave de reporte → orden de columnas (índices originales)
+const ordenRz = new Map(Object.entries(_rzGuardado.orden ?? {})); // clave de reporte → orden de columnas (índices originales)
 function habilitarRedimension(tabla) {
   if (tabla.dataset.rzListo || !tabla.tHead?.rows[0]) return;
   tabla.dataset.rzListo = '1';
@@ -278,6 +296,7 @@ function habilitarRedimension(tabla) {
       moverColumna(tabla, origen, destino);
       if (anchos) { const [w] = anchos.splice(origen, 1); anchos.splice(destino, 0, w); aplicarAnchos(tabla, anchos); anchosRz.set(clave, anchos); }
       ordenRz.set(clave, [...tabla.tHead.rows[0].cells].map((c) => Number(c.dataset.oi)));
+      guardarRz();
       origen = -1;
     });
     th.addEventListener('dragend', () => { origen = -1; tabla.querySelectorAll('.col-drop').forEach((c) => c.classList.remove('col-drop')); });
@@ -293,13 +312,13 @@ function habilitarRedimension(tabla) {
       const idx = [...tabla.tHead.rows[0].cells].indexOf(th); // posición actual (puede haberse movido)
       const x0 = e.clientX, w0 = actuales[idx];
       const mover = (ev) => { const n = [...actuales]; n[idx] = Math.max(40, w0 + ev.clientX - x0); aplicarAnchos(tabla, n); anchosRz.set(clave, n); };
-      const soltar = () => { document.removeEventListener('mousemove', mover); document.removeEventListener('mouseup', soltar); document.body.classList.remove('rz-activo'); };
+      const soltar = () => { document.removeEventListener('mousemove', mover); document.removeEventListener('mouseup', soltar); document.body.classList.remove('rz-activo'); guardarRz(); };
       document.body.classList.add('rz-activo');
       document.addEventListener('mousemove', mover); document.addEventListener('mouseup', soltar);
     });
     asa.addEventListener('click', (e) => e.stopPropagation()); // no dispara el ordenar de la columna
     asa.addEventListener('dblclick', (e) => {
-      e.stopPropagation(); anchosRz.delete(clave);
+      e.stopPropagation(); anchosRz.delete(clave); ordenRz.delete(clave); guardarRz();
       tabla.dataset.rz = ''; tabla.style.tableLayout = ''; tabla.style.width = ''; tabla.style.maxWidth = '';
       [...tabla.tHead.rows[0].cells].forEach((c) => { c.style.width = ''; });
     });

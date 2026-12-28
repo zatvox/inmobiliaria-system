@@ -273,6 +273,14 @@ export function construirContrato(d) {
           // paga completa a la firma, el monto mensual nunca varía y la tabla sobra.
           out.push(...cuadroCuotasIngreso(planG, Number(d.renta) || 0, d.simbolo ?? ''));
           if (abonos.length) out.push({ k: 'sub', md: 'Abonos recibidos a la fecha:' });
+        } else if (d.garantia?.yaEntregada) {
+          // Renovación: la garantía ya está en poder del propietario. Decirlo
+          // explícitamente evita que el inquilino crea que debe pagarla de nuevo
+          // y deja constancia de cuánto se mantiene retenido.
+          out.push({
+            k: 'sub',
+            md: `La garantía acordada${modalidad} asciende a ${B(montoTexto(d.garantia.monto, mon))}, la cual EL INQUILINO entregó en su oportunidad en virtud del contrato anterior y se mantiene retenida por EL PROPIETARIO como garantía del presente contrato, sin que corresponda nuevo desembolso por este concepto.`,
+          });
         } else {
           out.push({
             k: 'sub',

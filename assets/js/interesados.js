@@ -4,6 +4,8 @@ import { supabase } from './supabase-client.js';
 import { qs, el, formatDate, showToast, confirmAction } from './utils.js';
 import { normalizarTelefono } from './whatsapp.js';
 import { renderPropietarios } from './propietarios.js';
+import { seccionesParaCalce, seccionesQueCalzan, estaLibre } from './calce.js';
+import { createPersona, createOportunidad } from './supabase-data.js';
 
 let filas = [];
 const ESTADOS = ['nuevo', 'contactado', 'visita', 'descartado', 'cerrado'];
@@ -79,6 +81,7 @@ function pintar() {
       el('td', { class: 'n' }, [
         el('div', { style: 'display:flex; gap:6px; justify-content:flex-end;' }, [
           tel ? el('a', { class: 'btn btn-secondary btn-sm', target: '_blank', rel: 'noopener', href: `https://wa.me/${tel}?text=${msg}` }, ['WhatsApp']) : '',
+          el('button', { class: 'btn btn-primary btn-sm', title: 'Convertirlo en oportunidad', onclick: () => aOportunidad(r) }, ['➜ Oportunidad']),
           el('button', { class: 'btn btn-tertiary btn-sm', title: 'Eliminar interesado', onclick: () => eliminar(r) }, ['🗑']),
         ]),
       ]),
@@ -126,3 +129,89 @@ document.querySelectorAll('.tab-btn[data-tab]').forEach((btn) => {
     if (t === 'propietarios') await renderPropietarios();
   });
 });
+
+/* ------------------- Interesado → Oportunidad -------------------
+ * No es literalmente un clic porque falta el dato que el interesado nunca dio:
+ * cuál inmueble. Lo que se automatiza es todo lo demás — crear la persona y
+ * proponer solo las secciones que le calzan por distrito y presupuesto — para
+ * no tener que cruzar nada a mano.
+ * ---------------------------------------------------------------- */
+let seccionesCache = null;
+
+async function aOportunidad(r) {
+  try {
+    if (!seccionesCache) seccionesCache = await seccionesParaCalce({ todas: true });
+  } catch (e) { console.error(e); showToast('No se pudieron cargar los inmuebles.', 'error'); return; }
+
+  const libres = seccionesCache.filter(estaLibre);
+  const calzan = seccionesQueCalzan(r, libres);
+  const otras = libres.filter((s2) => !calzan.some((c) => c.seccion.id === s2.id));
+  const ocupadas = seccionesCache.filter((s2) => !estaLibre(s2));
+
+  const opcion = (s2, motivo) => {
+    const p = s2.propiedades ?? {};
+    const precio = s2.precio_alquiler_referencial ? ` · ${money(s2.precio_alquiler_referencial)}` : '';
+    const extra = motivo ? `  —  ${motivo.notas.join(', ')}` : '';
+    return el('option', { value: s2.id }, `${p.nombre_referencial ?? ''} · ${s2.nombre}${precio}${extra}`);
+  };
+
+  const sel = el('select', {}, [
+    ...(calzan.length ? [el('optgroup', { label: `✅ Le calzan (${calzan.length})` }, calzan.map((c) => opcion(c.seccion, c.motivo)))] : []),
+    ...(otras.length ? [el('optgroup', { label: `Otros disponibles (${otras.length})` }, otras.map((s2) => opcion(s2)))] : []),
+    ...(ocupadas.length ? [el('optgroup', { label: `Ocupados — anotarlo en espera (${ocupadas.length})` }, ocupadas.map((s2) => opcion(s2)))] : []),
+  ]);
+  if (!sel.options.length) { showToast('No hay inmuebles registrados para asignar.', 'info', 6000); return; }
+
+  const etapa = el('select', {}, ['prospecto', 'visita_agendada', 'negociacion', 'separacion', 'firma_contrato']
+    .map((e) => el('option', { value: e }, e.replace(/_/g, ' '))));
+  const notas = el('textarea', { rows: '3', style: 'width:100%;' },
+    [`Vino del formulario público. Busca en ${distritosDe(r).join(', ')}` +
+     `${r.presupuesto_max ? `, hasta ${money(r.presupuesto_max)}` : ''}` +
+     `${r.n_personas ? `, ${r.n_personas} personas` : ''}` +
+     `${r.mascotas ? `, con mascotas (${r.mascotas_detalle || 'sin detalle'})` : ''}` +
+     `${r.fecha_mudanza ? `. Se muda el ${formatDate(r.fecha_mudanza)}` : ''}.`]);
+
+  modalSimple(`➜ Oportunidad · ${r.nombre}`, [
+    el('p', { class: 'subtitle', style: 'margin-bottom:12px;' },
+      calzan.length
+        ? `${calzan.length} inmueble(s) libres le calzan por distrito y presupuesto. Aparecen primero.`
+        : libres.length
+          ? 'Ningún inmueble libre calza con lo que busca. Puedes asignarle otro igual.'
+          : 'No tienes inmuebles libres ahora. Puedes anotarlo en espera de uno ocupado y te queda registrado para cuando se desocupe.'),
+    campoSimple('Inmueble', sel), campoSimple('Etapa', etapa), campoSimple('Notas', notas),
+  ], async () => {
+    // La persona se crea con el rol de inquilino: es lo que va a ser si cierra.
+    const persona = await createPersona(
+      { nombre: r.nombre, telefono: r.celular, email: null, tipo_documento: null, numero_documento: null },
+      ['inquilino']);
+    await createOportunidad({
+      tipo_operacion: 'alquiler', seccion_id: sel.value, persona_id: persona.id,
+      etapa: etapa.value, fuente: r.origen || 'formulario público', notas: notas.value.trim() || null,
+    });
+    // El interesado pasa a "contactado": ya dejó de ser solo un dato suelto.
+    await supabase.from('interesados').update({ estado: 'contactado' }).eq('id', r.id);
+    r.estado = 'contactado'; pintar();
+    showToast('Oportunidad creada. La verás en el módulo Oportunidades.', 'success', 6000);
+  }, 'Crear oportunidad');
+}
+
+/* Modal mínimo propio: la pantalla de Interesados no tenía uno. */
+function modalSimple(titulo, cuerpo, onGuardar, etiqueta = 'Guardar') {
+  const cerrar = () => overlay.remove();
+  const btn = el('button', { class: 'btn btn-primary', type: 'button' }, etiqueta);
+  btn.addEventListener('click', async () => {
+    btn.disabled = true;
+    try { await onGuardar(); cerrar(); }
+    catch (err) { console.error(err); showToast(err.message ?? 'No se pudo guardar.', 'error', 6000); btn.disabled = false; }
+  });
+  const overlay = el('div', { class: 'modal-overlay open' }, [
+    el('div', { class: 'modal', style: 'max-width:560px; width:96vw;' }, [
+      el('div', { class: 'modal-header' }, [el('h3', {}, titulo), el('button', { class: 'modal-close', type: 'button', onclick: cerrar }, '×')]),
+      el('div', { class: 'modal-body' }, cuerpo),
+      el('div', { class: 'modal-footer' }, [el('button', { class: 'btn btn-tertiary', type: 'button', onclick: cerrar }, 'Cancelar'), btn]),
+    ]),
+  ]);
+  overlay.addEventListener('click', (e) => { if (e.target === overlay) cerrar(); });
+  document.body.append(overlay);
+}
+const campoSimple = (label, input) => el('div', { class: 'form-field', style: 'margin-bottom:12px;' }, [el('label', {}, label), input]);

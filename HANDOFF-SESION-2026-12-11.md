@@ -422,3 +422,97 @@ limeño se reconozca. Las dos restantes sí parecen Lima pero son de origen desc
 funciona, así que conviene probarlo antes (`npx expo start` → iniciar sesión → llegar a Inicio).
 Esa prueba es válida incluso antes del 47, porque App.js ya bloquea el paso sin sesión.
 Si algo saliera mal, se revierte corriendo `assets/sql/dev-open-access.sql`.
+
+---
+
+# SESIÓN 2026-12-19 — Cierre de pendientes
+
+SQL 47, 48 y 49 corridos; push hecho; el repo `alquileres` se abandona (Luis: el link viejo se
+pierde y no vale la pena migrarlo recién empezando).
+
+## Cerrado
+
+1. **Ojito de contraseña en la app móvil** (`ui.js`): `Field` acepta `secureTextEntry` y dibuja el
+   botón que alterna. Antes solo lo tenía la web.
+2. **Cerrar sesión en Ajustes del móvil**: muestra el correo de la sesión y un botón con
+   confirmación. App.js detecta el cambio y vuelve solo al login.
+3. **Contador dinámico en el landing**: el "+14" sale de `public_inmuebles_alquiler()` en vez de
+   estar escrito a mano. Si la consulta falla queda el número del HTML como respaldo.
+4. **`assets/js/calce.js` (nuevo)**: cruza interesados con secciones por distrito (sin acentos ni
+   mayúsculas, con coincidencia parcial) y presupuesto con 12 % de margen — nadie descarta un
+   inmueble por S/ 50. Devuelve el MOTIVO del calce, no solo que calza: es lo que permite escribir
+   un mensaje con sentido en vez de uno genérico.
+5. **Interesado → Oportunidad** (botón por fila en Interesados): crea la persona con rol inquilino,
+   propone primero las secciones que calzan, deja anotar contra una ocupada "en espera" (hoy las 14
+   lo están, así que sin esto el botón no servía), prellena las notas con lo que el interesado
+   declaró y pasa su estado a `contactado`.
+6. **Alerta de calce en el tablero**: cuántos interesados calzan con cada inmueble libre, ordenado
+   por cantidad. No aparece si no hay secciones libres, que es el caso ahora mismo.
+7. **Estado "en mantenimiento"** (**SQL 50, falta correr**): el inmueble desocupado que todavía no
+   se puede ofrecer. Antes había que elegir entre 'disponible' (se ofrece sin estar listo) o
+   'inactivo' (desaparece de los tableros). Badge ámbar.
+8. **Orden y ancho de columnas de Reportes persistentes** en localStorage. La clave incluye los
+   títulos de las columnas, así que si el reporte cambia de estructura la preferencia vieja deja de
+   aplicar sola.
+9. **Editar gastos de mantenimiento desde el móvil**: ya estaba desde el 12-dic.
+
+## Verificado en navegador
+- Lógica de calce: 8 de 10 interesados calzarían con un depa de S/ 1,300 en Ate, con motivos
+  correctos (dentro de presupuesto / tiene mascotas / fecha de mudanza).
+- Modal de oportunidad: título, aviso correcto para el caso sin inmuebles libres, 14 opciones
+  agrupadas y notas prellenadas. Se cerró sin crear nada.
+- La alerta del tablero no se pinta porque hay 0 secciones libres (14 alquiladas, 2 inactivas).
+
+## Hallazgo
+`interesados` tiene dos fichas de la misma persona: "Manuel Ramirez Portelo" y "Manuel Ramírez
+Portelo" (difieren solo en la tilde). Conviene borrar una.
+
+---
+
+# SESIÓN 2026-12-24 — Cierre autónomo
+
+Luis se fue y pidió terminar sin consultarle. **Su sesión del sistema expiró**, así que no se pudo
+probar nada detrás del login (no se escriben credenciales). Lo público sí se probó entero.
+
+## Cerrado y probado
+1. **Renovación ya no recobra la garantía** (`contratos.js` + `contrato-modelo.js`).
+   `prellenarDesdeAnterior` copiaba `datos_contrato` entero, incluido el plan de cuotas de la
+   garantía: el contrato nuevo le pedía al inquilino pagarla otra vez. Ahora se conserva el MONTO
+   (hay que decir cuánto está retenido), se limpian plan y abonos, y se marca
+   `garantia.yaEntregada`. El contrato redacta: *"…la cual EL INQUILINO entregó en su oportunidad
+   en virtud del contrato anterior y se mantiene retenida por EL PROPIETARIO…, sin que corresponda
+   nuevo desembolso"*. Avisa con un toast si había plan, por si quiere cobrar una ampliación.
+
+2. **Carpetas de fotos resueltas** (era una pregunta abierta):
+   - `3ER Y 4TO PISO` es **UNA unidad dúplex** que ocupa ambos pisos (por eso la carpeta se llama
+     "3er y 4to"), no dos departamentos. Sus 5 fotos van a la sección que ya existe.
+   - `DEPA 202 2do piso Antonio` es un depa real con inquilino y **no tenía sección**. → **SQL 51**
+     la crea en estado `alquilado`, sin precio inventado (un número falso ensucia reportes y calce).
+   - 4 carpetas están vacías: `depa 201`, `duplex ate`, `la moneda`, `lavadero 1` y `lavadero 3`.
+
+3. **`docs/perfil-whatsapp-business.md`**: nombre, descripción, horario, bienvenida, ausencia y 4
+   respuestas rápidas, listos para copiar. Enfoque dual con lo inmobiliario primero, que es lo que
+   busca el 90 % de quien escribe a ese número.
+
+## Probado en Live Server (público, como visitante anónimo)
+- **Landing**: contador +14 confirmado que viene del RPC y no del HTML (se forzó a "XX" y lo
+  repintó); 7 enlaces de WhatsApp, 3 CTA, sin desbordes.
+- **Form de interesados completo**: 3 pasos, validaciones por paso, buscador de distritos,
+  envío correcto y pantalla final honesta ("por ahora no tenemos disponibles") con los 14
+  alquilados y los chips de filtro.
+- **Form de dueños completo**: 3 pasos, chips, envío confirmado.
+- **El cierre de anon funciona**: `propietarios_leads` devuelve 42501 (insufficient_privilege) a un
+  cliente sin sesión, mientras los 5 RPC `public_*` siguen respondiendo.
+
+**Nota de método:** Live Server recarga la pestaña ante cualquier cambio de archivo, lo que a mitad
+de prueba parecía un bug de "formulario que se resetea solo". No lo era. Conviene no editar
+archivos mientras se prueba a mano.
+
+## Validación
+44 archivos JS del front compilan, 523 imports resuelven contra exports reales, 17 páginas con
+`<div>` balanceados, 28 archivos de la app móvil sin errores.
+
+## Datos de prueba a borrar
+- Interesado **"PRUEBA Claude 24dic"** (celular 988777666)
+- Propietario **"PRUEBA Dueno Claude"** (celular 977666555)
+- Propietario **"PRUEBA Claude Borrar"** (celular 999000111), del 17-dic, si sigue ahí
