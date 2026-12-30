@@ -1762,7 +1762,7 @@ async function cargarDetalleRecibo(recibo, tipoServicio, { estimado = false } = 
 
     contenedorDetalle.innerHTML = '';
     if (!filasInfo.length) {
-      contenedorDetalle.append(el('p', { style: 'color:var(--gray-500); margin-top:8px;' }, 'Ninguna sección tiene un medidor asignado a esta cuenta todavía. Revisa los medidores en la pestaña "Medidores".'));
+      contenedorDetalle.append(el('p', { style: 'color:var(--gray-500); margin-top:8px;' }, 'Ninguna sección reparte en esta cuenta todavía. Hay dos formas: asignarle un medidor en la pestaña "Medidores", o pactar un monto fijo mensual del servicio en la ficha del contrato de alquiler (caso de los inmuebles sin medidor por inquilino).'));
       return;
     }
 

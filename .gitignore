@@ -1,5 +1,6 @@
-# App móvil (Expo) — se maneja aparte, no se sube a GitHub Pages
-mobile-app/
+# App móvil (Expo): SÍ entra al repo. EAS Build usa git para decidir qué sube,
+# así que si se ignora, el build falla con "package.json does not exist".
+# Lo pesado (node_modules, .expo, dist) lo excluye mobile-app/.gitignore.
 
 # Sitio público de alquileres: es un repo aparte (github.com/zatvox/alquileres),
 # con su propio .git. Se mantiene acá como fuente, pero se publica desde su repo.

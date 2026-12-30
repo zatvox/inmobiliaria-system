@@ -1,0 +1,36 @@
+{
+  "expo": {
+    "name": "Inmobiliaria",
+    "slug": "inmobiliaria-mobile",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "icon": "./assets/icon-oscuro.png",
+    "plugins": [
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Para adjuntar la foto del medidor o del recibo.",
+          "cameraPermission": "Para tomar la foto del medidor o del recibo."
+        }
+      ],
+      "expo-sharing"
+    ],
+    "android": {
+      "package": "com.luispaz.inmobiliaria",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-foreground-blanco.png",
+        "backgroundColor": "#000000"
+      }
+    },
+    "ios": {
+      "bundleIdentifier": "com.luispaz.inmobiliaria"
+    },
+    "extra": {
+      "eas": {
+        "projectId": "6c1261bf-7ce7-462d-b1a7-bd1d2a761d9d"
+      }
+    },
+    "owner": "zatvox"
+  }
+}

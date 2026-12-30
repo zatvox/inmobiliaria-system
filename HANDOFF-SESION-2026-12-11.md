@@ -748,3 +748,94 @@ y descargar el tamaño grande, no guardar la imagen de la grilla.
 Lo que mejor convierte igual son fotos propias de los inmuebles ya colocados:
 una fachada real de Ate dice más que un render de stock, y la portada funciona
 como filtro de a quién le sirve esto.
+
+---
+
+# SESIÓN 2026-12-30 — Por qué falló el primer build
+
+## `package.json does not exist in .../build/mobile-app`
+
+EAS Build no empaqueta la carpeta en la que uno está parado: usa **git** para
+decidir qué sube. Y `mobile-app/` estaba en `.gitignore` desde que se creó, con
+el comentario "se maneja aparte, no se sube a GitHub Pages".
+
+Así que EAS resolvió bien el proyecto (`@zatvox/inmobiliaria-mobile`, id
+`6c1261bf-…`), leyó que la app vive en el subdirectorio `mobile-app`, comprimió
+4.1 MB del repo **web** y llegó al servidor con esa carpeta vacía. De ahí el
+error: no es que el archivo no exista, es que nunca viajó.
+
+## Lo que se corrigió
+
+`mobile-app/` salió del `.gitignore` de la raíz. Entra al repo con **46
+archivos y 1.4 MB**: el `.gitignore` interno de la app ya excluye
+`node_modules` (360 MB), `.expo`, `dist` y `export.log`, y se le sumó `*.bak`.
+
+El efecto secundario es el que más importa: **la app móvil nunca tuvo control de
+versiones**. Tres semanas de trabajo existían en una sola copia, en una sola
+máquina. Ahora tiene historial y respaldo.
+
+Se revisó antes que no hubiera nada sensible que publicar: no hay `.env`, ni
+keystore local (EAS lo guarda en su servidor), ni `service_role`. Lo único es
+`SUPABASE_ANON_KEY` en `src/api.js`, que es pública por diseño y ya estaba en el
+repo web — lo que protege los datos son las políticas RLS de los SQL 47 y 49.
+
+## Permiso de micrófono fuera
+
+`app.json` declaraba `RECORD_AUDIO` y nada en la app usa audio: ni una línea en
+`src/`, ni un paquete de audio en las 19 dependencias. Era residuo de plantilla.
+Android se lo mostraba al usuario al instalar y restaba confianza sin dar nada.
+El bloque `android.permissions` quedó vacío y se eliminó.
+
+## Lo demás estaba sano
+
+Revisado antes del segundo intento: los dos assets que declara `app.json`
+existen, el entry point `node_modules/expo/AppEntry.js` resuelve, las 19
+dependencias están instaladas y ninguno de los 28 archivos importa un paquete
+sin declarar.
+
+## Versiones: no actualizar todavía
+
+`expo install --check` pide cinco parches (expo 58.0.26→58.1.5, expo-file-system,
+expo-sharing, expo-status-bar, react-native 0.88.1→0.88.2). Se dejaron como
+están: Luis ya probó los cinco cambios del móvil en Expo Go con estas versiones
+exactas, y el APK se compila con las mismas. Actualizar ahora invalidaría esa
+prueba. Queda para una sesión aparte, con tiempo de volver a probar.
+
+## SQL 53 — el monto fijo también genera cobranza
+
+En Ate nadie tiene medidor de agua: cada inquilino paga un monto fijo pactado en
+su contrato y el recibo general de la propiedad es el que se reparte. No se
+podía emitir ninguna cuota.
+
+La causa fue el SQL 51. Para destrabar LT07 decidí si un recibo "reparte"
+mirando solo si su cuenta tenía medidores activos, y esa regla confunde **"no
+tiene medidores"** con **"no hay a quién cobrarle"**. LT07 de verdad no reparte;
+Ate sí, solo que por contrato.
+
+Ahora un recibo reparte por cualquiera de las tres vías que ya existían:
+
+1. es la cuenta única de la propiedad (`cuenta_servicio_id is null`);
+2. tiene al menos un medidor activo apuntándole;
+3. hay secciones de la propiedad con monto fijo pactado para ese servicio en un
+   contrato `vigente` o `por_vencer`.
+
+Se sigue detectando solo. Cubre además el caso mixto de Polonia — unas secciones
+por medidor y otras por contrato, en el mismo recibo.
+
+**Guarda nueva contra doble cobro.** Una sección con monto fijo no está atada a
+ninguna cuenta, así que en una propiedad con varios recibos del mismo periodo
+podía quedar calculada en dos y cobrarse dos veces dentro de la misma cuota (el
+grupo suma los detalles). Ahora se detiene antes de crear ninguna cuota, con un
+mensaje que nombra las secciones. La revisión se limita a `metodo='monto_fijo'`
+porque un medidor sí puede repetirse legítimamente por sección.
+
+**Verificado:** diff contra el SQL 51 — 123 de 124 líneas idénticas, solo cambia
+el bloque de conteo; un `create or replace`, dos `$$`, las variables nuevas
+declaradas y usadas, y la regla vieja ya no aparece.
+
+**Lado web:** el mensaje de la tarjeta vacía decía "revisa los medidores", que
+en Ate manda al lugar equivocado. Ahora nombra las dos vías.
+
+**Falta confirmar con datos:** si los contratos de Ate ya tienen cargado el
+monto fijo de Agua. Si no, el SQL 53 no alcanza — hay que cargarlos en la ficha
+de cada contrato.

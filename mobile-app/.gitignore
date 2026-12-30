@@ -1,0 +1,7 @@
+node_modules/
+.expo/
+dist/
+export.log
+
+# Respaldos de ediciones: quedan en disco, no en el repo
+*.bak
